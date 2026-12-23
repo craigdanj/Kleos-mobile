@@ -3,10 +3,12 @@
   K.MAX_SUPPLY = 70;
   K.SCALE = 1.25;      // units are drawn and collide this much larger
   K.START_ORE = 250;
-  const INCOME = 1.5;
+  const INCOME = 1.5, SHIELD = 0.8, FORCE = 0.9;
   for (const d of Object.values(K.UNITS)) { d.time = Math.round(d.time * 0.6); d.r = Math.round(d.r * K.SCALE * 2) / 2; }
   for (const d of Object.values(K.BUILDINGS)) { d.time = Math.round(d.time * 0.5); if (d.supply) d.supply += 4; }
   for (const d of Object.values(K.UPGRADES)) { d.time = d.time.map((t) => Math.round(t * 0.6)); }
+  // Short matches suit the Lumen's few strong units, so they are a little weaker here.
+  for (const d of Object.values(K.UNITS)) if (d.faction === 'lumen' && !d.worker) { d.sh = Math.round(d.sh * SHIELD); if (d.w) d.w.dmg = Math.round(d.w.dmg * FORCE * 10) / 10; }
   K.LEVELS = {
     easy: { name: 'Recruit', think: 1.4, workers: 14, wave: 8, grow: 3, firstAttack: 170, income: 0.7 * INCOME, bases: 1, army: 20, queue: 1, note: 'Small army, attacks late, mines 30% less.' },
     normal: { name: 'Veteran', think: 0.8, workers: 22, wave: 16, grow: 6, firstAttack: 130, income: INCOME, bases: 2, army: 999, queue: 1, note: 'Plays by the same rules as you.' },
