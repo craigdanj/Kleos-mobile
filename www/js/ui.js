@@ -1,4 +1,4 @@
-// Touch input and the panels around the battlefield. The player commands squads and buildings, never single units.
+// Touch input and the panels around the battlefield. The player commands squads, buildings and single workers.
 (function (K) {
   const T = K.TILE, N = K.N, W = N * T, I = K.ISO, ME = 0, SQUADS = 3;
   const $ = (id) => document.getElementById(id), hyp = Math.hypot;
@@ -6,6 +6,7 @@
   const G = {
     move: svg('<path d="M4 12h15M13 6l6 6-6 6"/>'), retreat: svg('<path d="M9 6l-5 5 5 5M4 11h10a6 6 0 016 6v1"/>'), split: svg('<path d="M12 20v-7M12 13L5 6M12 13l7-7M5 11V6h5M14 6h5v5"/>'), join: svg('<path d="M12 4v9M5 20l7-7 7 7M8 8l4-4 4 4"/>'),
     siege: svg('<path d="M12 3v11M7 9l5 5 5-5M4 20h16"/>'), unsiege: svg('<path d="M12 14V3M7 8l5-5 5 5M4 20h16"/>'), stim: svg('<path d="M13 2L5 14h6l-1 8 9-13h-7z"/>'), cancel: svg('<path d="M6 6l12 12M18 6L6 18"/>'), ok: svg('<path d="M5 13l5 5L20 6"/>'),
+    ore: svg('<path d="M12 3l6 8-6 10-6-10zM6 11h12"/>'), gas: svg('<path d="M12 3c4 5 6 8 6 11a6 6 0 01-12 0c0-3 2-6 6-11z"/>'), repair: svg('<path d="M20 6.500l-3.500 3.500-2.500-2.500L17.500 4A5 5 0 0011 10.500L4 17.500 6.500 20l7-7A5 5 0 0020 6.500z"/>'),
     blink: svg('<path d="M4 12h3M10 12h2M17 5l3 7-3 7-3-7z"/>'), rally: svg('<path d="M6 21V4l12 4-12 4"/>'), auto: svg('<path d="M19 9a8 8 0 00-14-1M5 4v4h4M5 15a8 8 0 0014 1M19 20v-4h-4"/>'),
     weapons: svg('<path d="M4 20l9-9M11 7l6 6 3-9z"/>'), plating: svg('<path d="M12 3l8 3v6c0 5-3.500 7.500-8 9-4.500-1.500-8-4-8-9V6zM8 11h8M8 15h8"/>'),
     overdrive: svg('<path d="M13 2L5 14h6l-1 8 9-13h-7z"/>'), phase: svg('<path d="M4 12h3M10 12h2M17 5l3 7-3 7-3-7z"/>'), frenzy: svg('<path d="M5 4c1 6 2 10 5 15M12 3c0 6 1 11 3 17M19 4c-1 6-1 10 1 14"/>'),
@@ -15,11 +16,11 @@
 
   K.UI = class {
     constructor(R) {
-      this.R = R; this.cv = R.cv; this.squads = new Set([0]); this.bsel = 0; this.mode = null; this.ghost = null; this.plans = []; this.touch = new Map();
+      this.R = R; this.cv = R.cv; this.squads = new Set([0]); this.bsel = this.wsel = 0; this.mode = null; this.ghost = null; this.plans = []; this.touch = new Map();
       this.pings = []; this.active = false; this.mm = $('mini'); this.mg = this.mm.getContext('2d'); this.icons = new Map(); this.bind();
     }
     start(sim) {
-      this.sim = sim; this.f = sim.players[ME].f; this.squads = new Set([0]); this.bsel = 0; this.mode = null; this.ghost = null; this.plans = []; this.touch.clear(); this.pings = [];
+      this.sim = sim; this.f = sim.players[ME].f; this.squads = new Set([0]); this.bsel = this.wsel = 0; this.mode = null; this.ghost = null; this.plans = []; this.touch.clear(); this.pings = [];
       this.sig = this.sqSig = this.drSig = this.topSig = ''; this.fast = 0; this.slow = 0; this.autoWorkers = true; this.active = true; this.alertAt = null; $('log').innerHTML = ''; this.closeDrawer();
       this.steward = new K.AI(sim, ME, 'steward');
       const c = sim.blds.find((b) => b.owner === ME), a = Math.atan2(W / 2 - c.y, W / 2 - c.x);
@@ -37,8 +38,39 @@
     icon(type, team = 0) { const k = type + team; let u = this.icons.get(k); if (!u) { u = K.icon(type, team, 48).toDataURL(); this.icons.set(k, u); } return u; }
     army() { return this.sim.units.filter((u) => u.owner === ME && !u.def.worker); }
     inSquad(n) { return this.army().filter((u) => (u.squad || 0) === n); }
-    chosen() { return this.bsel ? [] : this.army().filter((u) => this.squads.has(u.squad || 0)); }
+    chosen() { return this.bsel || this.wsel ? [] : this.army().filter((u) => this.squads.has(u.squad || 0)); }
     building() { const b = this.bsel && this.sim.get(this.bsel); if (!b) this.bsel = 0; return b || null; }
+    worker() { const w = this.wsel && this.sim.get(this.wsel); if (!w) this.wsel = 0; return w || null; }
+    select(b, w = 0) { this.bsel = b; this.wsel = w; this.mode = null; K.audio.play('select'); }
+    // Where a worker could be sent. Each gives a target, or the reason there is none.
+    oreFor(w) {
+      const s = this.sim, o = w.orders[0], cur = o && o.t === 'gather' && s.get(o.id); if (cur && cur.kind === 'res') return { t: cur };
+      const busy = {}; for (const u of s.units) if (u.owner === ME && u.def.worker && u !== w && u.orders[0] && u.orders[0].t === 'gather') busy[u.orders[0].id] = (busy[u.orders[0].id] || 0) + 1;
+      const l = s.res.filter((r) => r.type === 'ore' && s.players[ME].seen[s.cell(r.x, r.y)]), room = l.filter((r) => (busy[r.id] || 0) < 2), d = (r) => hyp(r.x - w.x, r.y - w.y);
+      const t = (room.length ? room : l).sort((a, b) => d(a) - d(b))[0]; return t ? { t } : { no: 'No ore left that you have found' };
+    }
+    gasFor(w) {
+      const s = this.sim, l = s.blds.filter((b) => b.owner === ME && b.done && b.def.role === 'extractor' && s.get(b.vent).amount > 0), name = K.BUILDINGS[this.f.b.extractor].name; if (!l.length) return { no: `Build a ${name} first` };
+      const n = (b) => s.units.filter((u) => u !== w && u.owner === ME && u.def.worker && u.orders[0] && ((u.orders[0].t === 'gather' && u.orders[0].id === b.id) || (u.told && u.orders[0].t === 'repair' && u.resume === b.id))).length, t = l.filter((b) => n(b) < 3).sort((a, b) => hyp(a.x - w.x, a.y - w.y) - hyp(b.x - w.x, b.y - w.y))[0];
+      return t ? { t } : { no: `Every ${name} has enough workers` };
+    }
+    broken(e) { return e.owner === ME && e.hp < e.max - 0.5 && e.def.tags.includes('mech') && (e.kind !== 'bld' || e.done); }
+    repairFor(w) { const t = this.sim.blds.filter((b) => this.broken(b) && hyp(b.x - w.x, b.y - w.y) < 24 * T).sort((a, b) => a.hp / a.max - b.hp / b.max)[0]; return t ? { t } : { no: 'No damaged buildings nearby' }; }
+    site(w) { return w.orders.find((o) => o.t === 'build' || o.t === 'construct'); } // what it is putting up, if anything
+    tell(w, t, repair = false) { this.steward.tell(w, t.id, repair); this.R.mark(t.x, t.y, repair ? '#d9ffe0' : t.kind === 'bld' ? '#f3a7e6' : '#ffe9a8'); K.audio.play('order'); buzz(8); }
+    // How far a tap is from something on screen, measured in world units.
+    away(e, x, y, z) { return hyp(I.x(e.x, e.y) - I.x(x, y), I.y(e.x, e.y, z) - I.y(x, y)); }
+    // With a worker selected, a tap can point at its next job. True if it did.
+    tapJob(w, x, y, t) {
+      if (t && t.owner !== ME && t.kind) return false;
+      const s = this.sim, r = s.res.filter((q) => !q.ext && s.players[ME].seen[s.cell(q.x, q.y)] && this.away(q, x, y, 10) < 34).sort((a, b) => this.away(a, x, y, 10) - this.away(b, x, y, 10))[0];
+      const other = t && t.kind === 'unit' && t.def.worker, res = r && (!t || (other && this.away(r, x, y, 10) < this.away(t, x, y, 8))), fix = t && !other && this.f.repair && this.broken(t), gas = t && t.kind === 'bld' && t.def.role === 'extractor' && t.done;
+      if (!res && !fix && !gas) return false;
+      if (this.site(w)) this.message('Busy building');
+      else if (res && r.type === 'gas') this.message(`Build a ${K.BUILDINGS[this.f.b.extractor].name} there first`, 'error');
+      else if (res) this.tell(w, r); else this.tell(w, t, fix); // a damaged gas building is repaired first
+      return true;
+    }
     cmd(c, snd = 'order') { this.sim.cmd(ME, c); if (snd) K.audio.play(snd); }
     order(c, snd) { this.cmd({ ids: this.chosen().map((u) => u.id), ...c }, snd); }
 
@@ -52,7 +84,9 @@
       // Tapping any part of a tall building counts, not just its footprint. The nearest one wins.
       const inR = (e) => this.R.covers(e, x, y), near = (l) => l.filter(inR).sort((a, b) => b.x + b.y - a.x - a.y)[0];
       if (best && !(best.owner === ME && s.blds.some((b) => b.owner === ME && inR(b)))) return best;
-      return near(s.blds.filter((b) => s.canSee(ME, b))) || near([...s.players[ME].ghosts.values()]) || null;
+      const b = near(s.blds.filter((q) => s.canSee(ME, q))) || near([...s.players[ME].ghosts.values()]); if (b) return b;
+      // Workers come last, and need a closer tap while soldiers are waiting for an order.
+      const max = (foes ? 5 : 11) / this.R.cam.z, d = (u) => this.away(u, x, y, 8) - u.r; return s.units.filter((u) => u.owner === ME && u.def.worker && !u.inside && d(u) < max).sort((p, q) => d(p) - d(q))[0] || null;
     }
     tap(sx, sy) {
       const p = this.R.toWorld(sx, sy), { x, y } = p;
@@ -65,17 +99,18 @@
       const plan = this.plans.find((q) => { const d = K.BUILDINGS[q.type]; return x >= q.tx * T && y >= q.ty * T && x < (q.tx + d.w) * T && y < (q.ty + d.h) * T; });
       if (plan) { this.dropPlan(plan); this.message('Building cancelled'); K.audio.play('click'); return; }
       const t = this.pick(x, y), men = this.chosen();
-      if (t && t.owner === ME) { if (t.kind === 'unit') this.pickSquad(t.squad || 0); else { this.bsel = t.id; K.audio.play('select'); } this.hud(); return; }
+      const w = this.worker(); if (w && this.tapJob(w, x, y, t)) { this.hud(); return; }
+      if (t && t.owner === ME) { if (t.kind !== 'unit') this.select(t.id); else if (t.def.worker) this.select(0, t.id); else this.pickSquad(t.squad || 0); this.hud(); return; }
       if (men.length) {
         if (t) { if (this.sim.get(t.id) && this.sim.canSee(ME, t)) this.order({ c: 'attack', id: t.id }, 'attack'); else this.order({ c: 'amove', x: t.x, y: t.y }, 'attack'); this.R.mark(t.x, t.y, '#ff7d8b'); } else { this.order({ c: 'amove', x, y }, 'order'); this.R.mark(x, y, '#ffe9a8'); }
         buzz(8); return;
       }
       if (t) this.message(`Enemy ${t.def.name}`);
-      this.bsel = 0; this.hud();
+      this.bsel = this.wsel = 0; this.hud();
     }
     pickSquad(n) {
-      if (!this.bsel && this.squads.size === 1 && this.squads.has(n)) { const l = this.inSquad(n); if (l.length) this.R.center(l.reduce((a, u) => a + u.x, 0) / l.length, l.reduce((a, u) => a + u.y, 0) / l.length); }
-      this.squads = new Set([n]); this.bsel = 0; this.mode = null; K.audio.play('select'); this.hud();
+      if (!this.bsel && !this.wsel && this.squads.size === 1 && this.squads.has(n)) { const l = this.inSquad(n); if (l.length) this.R.center(l.reduce((a, u) => a + u.x, 0) / l.length, l.reduce((a, u) => a + u.y, 0) / l.length); }
+      this.squads = new Set([n]); this.bsel = this.wsel = 0; this.mode = null; K.audio.play('select'); this.hud();
     }
 
     // ---- placing buildings ----
@@ -165,7 +200,7 @@
         box.addEventListener('pointercancel', () => { if (a) clearTimeout(a.timer); a = null; });
       };
       press($('acts'), (b) => this.acts[+b.dataset.i]);
-      press($('squads'), (b) => (b.dataset.n === 'all' ? { act: () => { this.squads = new Set([0, 1, 2]); this.bsel = 0; this.mode = null; } } : { act: () => this.pickSquad(+b.dataset.n) }));
+      press($('squads'), (b) => (b.dataset.n === 'all' ? { act: () => { this.squads = new Set([0, 1, 2]); this.bsel = this.wsel = 0; this.mode = null; } } : { act: () => this.pickSquad(+b.dataset.n) }));
       press($('place'), (b) => ({ act: () => { if (b.id === 'yes') this.confirmGhost(); else this.ghost = null; } }));
       press($('buildw'), () => ({ act: () => { if (this.ghost) this.ghost = null; else if (this.drawer) this.closeDrawer(); else this.openDrawer(); } }));
 
@@ -213,6 +248,13 @@
         if (b.queue.length) out.push({ g: 'cancel', name: 'Undo', act: () => this.cmd({ c: 'cancel', ids: [b.id] }, null) });
         return out;
       }
+      const w = this.worker();
+      if (w) {
+        if (this.site(w)) return out;
+        const q = w.asked && s.get(w.asked.id), o = w.orders[0], j = q || (o && s.get(o.id)), fix = q ? w.asked.repair : o && o.t === 'repair', on = !j ? '' : fix ? 'repair' : j.kind === 'bld' ? 'gas' : 'ore';
+        const add = (g, name, f, repair) => out.push({ g, name, on: on === g, no: f.no, act: () => this.tell(w, f.t, repair) });
+        add('ore', 'Ore', this.oreFor(w)); add('gas', 'Gas', this.gasFor(w)); if (this.f.repair) add('repair', 'Repair', this.repairFor(w), true); return out;
+      }
       const men = this.chosen(); if (!men.length) return out;
       out.push({ g: 'move', name: 'Move', act: () => { this.mode = 'move'; } }, { g: 'retreat', name: 'Retreat', act: () => { this.order({ c: 'unsiege' }, null); this.order({ c: 'move', ...this.home }); } });
       const tank = men.filter((u) => u.def.siege);
@@ -233,7 +275,7 @@
       $('ore').textContent = Math.floor(p.ore); $('gas').textContent = Math.floor(p.gas); $('sup').textContent = Math.ceil(p.supply) + '/' + p.cap; $('clock').textContent = m + ':' + String(se).padStart(2, '0');
       $('sup').parentNode.classList.toggle('low', p.supply >= p.cap - 1 && p.cap < K.MAX_SUPPLY);
       const acts = this.acts = this.makeActs(), b = this.building(), poor = (c) => c && (p.ore < c.ore || p.gas < c.gas);
-      const sig = this.bsel + acts.map((a) => (a.type || a.g || 'b' + a.badge) + a.name + (a.n || '') + (a.no ? 'x' : '') + (a.on ? 'o' : '') + (a.rep ? 'r' : '') + (poor(a.cost) ? '$' : '')).join('|');
+      const sig = this.bsel + ':' + this.wsel + acts.map((a) => (a.type || a.g || 'b' + a.badge) + a.name + (a.n || '') + (a.no ? 'x' : '') + (a.on ? 'o' : '') + (a.rep ? 'r' : '') + (poor(a.cost) ? '$' : '')).join('|');
       if (sig !== this.sig) {
         this.sig = sig;
         $('acts').innerHTML = acts.map((a, i) => `<button data-i="${i}" class="${a.no && !a.on ? 'no' : ''} ${poor(a.cost) ? 'poor' : ''} ${a.on ? 'on' : ''} ${a.rep ? 'rep' : ''}">${a.type ? `<img src="${this.icon(a.type)}" alt="">` : a.badge ? `<strong>${a.badge}</strong>` : G[a.g]}<b>${a.name}</b>${a.cost ? price(a.cost) : ''}${a.n ? `<s>${a.n}</s>` : ''}</button>`).join('');
@@ -241,9 +283,10 @@
       const st = $('status'); let txt = '';
       if (this.mode) txt = this.mode === 'rally' ? 'Tap where new units should go' : this.mode === 'blink' ? 'Tap where to jump' : 'Tap where to go. They will not stop to fight';
       else if (b) { const q = b.queue[0]; txt = `<b>${b.def.name}</b> ${Math.ceil(b.hp)}${b.shMax ? ' + ' + Math.ceil(b.sh) : ''}/${b.max}` + (!b.done ? ', building' : b.powered === false ? ', <em>no power</em>' : q ? `, ${q.k === 'up' ? K.upName(this.f.id, q.type) : K.UNITS[q.type].name}<span class="bar"><i style="width:${Math.min(1, q.t / q.time) * 100}%"></i></span>` : ''); if (!b.done) txt += `<span class="bar"><i style="width:${b.prog * 100}%"></i></span>`; }
+      else if (this.worker()) { const w = this.worker(), h = this.site(w), on = acts.find((a) => a.on); txt = `<b>${w.def.name}</b> ${Math.ceil(w.hp)}${w.shMax ? ' + ' + Math.ceil(w.sh) : ''}/${w.max}, ${h ? 'building ' + (h.type ? K.BUILDINGS[h.type].name : (s.get(h.id) || w).def.name) : on ? { ore: 'mining ore', gas: 'collecting gas', repair: 'repairing' }[on.g] : 'waiting'}`; }
       if (st.innerHTML !== txt && this.stTxt !== txt) { this.stTxt = txt; st.innerHTML = txt; }
       st.hidden = !txt || !!this.ghost; $('acts').hidden = !!this.ghost;
-      const sq = [0, 1, 2].map((n) => { const l = this.inSquad(n), c = {}; for (const u of l) c[u.type] = (c[u.type] || 0) + u.def.supply; const top = Object.keys(c).sort((x, y) => c[y] - c[x])[0]; return { l, top, on: !this.bsel && this.squads.has(n), hit: l.some((u) => s.time - u.lastHit < 2) }; });
+      const sq = [0, 1, 2].map((n) => { const l = this.inSquad(n), c = {}; for (const u of l) c[u.type] = (c[u.type] || 0) + u.def.supply; const top = Object.keys(c).sort((x, y) => c[y] - c[x])[0]; return { l, top, on: !this.bsel && !this.wsel && this.squads.has(n), hit: l.some((u) => s.time - u.lastHit < 2) }; });
       const qs = sq.map((q) => q.l.length + (q.top || '') + q.on + q.hit).join();
       if (qs !== this.sqSig) { this.sqSig = qs; $('squads').innerHTML = sq.map((q, n) => `<button data-n="${n}" class="${q.on ? 'on' : ''} ${q.hit ? 'hit' : ''}" aria-label="Squad ${n + 1}"><strong>${n + 1}</strong>${q.top ? `<img src="${this.icon(q.top)}" alt="">` : ''}<b>${q.l.length || ''}</b></button>`).join('') + `<button data-n="all" class="all">All</button>`; }
       $('buildb').innerHTML = this.ghost ? G.cancel + '<b>Cancel</b>' : svg('<path d="M4 20h16M6 20V10l6-5 6 5v10M10 20v-6h4v6"/>') + '<b>Build</b>'; $('buildb').classList.toggle('stop', !!this.ghost);
@@ -282,7 +325,7 @@
       const why = $('why'); why.hidden = !g; if (g) { const d = K.BUILDINGS[g.type], t = g.ok ? `${d.name}: drag to adjust, then confirm` : g.why; if (why.textContent !== t) why.textContent = t; why.classList.toggle('bad', !g.ok); }
       this.fast += dt; if (this.fast > 0.1) { this.fast = 0; if (g && !g.drag) this.aimGhost(g.x, g.y); this.hud(); R.drawMini(this.mg, this.mm.width, this.mm.height, this.view(), this.pings); }
     }
-    view() { const b = this.building(); return { me: ME, sel: new Set(b ? [b.id] : this.chosen().map((u) => u.id)), hover: 0, overlay: (g) => this.overlay(g) }; }
+    view() { const b = this.building(); return { me: ME, sel: new Set(b ? [b.id] : this.worker() ? [this.worker().inside || this.wsel] : this.chosen().map((u) => u.id)), hover: 0, overlay: (g) => this.overlay(g) }; }
     // Drawn on the ground, in world coordinates; stand() draws a see-through building on top.
     overlay(g) {
       const s = this.sim, R = this.R, z = R.cam.z, b = this.building();

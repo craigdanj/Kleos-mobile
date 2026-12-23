@@ -11,7 +11,9 @@ A short real-time strategy game for Android phones, held sideways. It shares its
 
 There are six maps. On Golden Crater, the golden ore in the middle pays 60% more.
 
-Workers mine, repair and train by themselves. The switch for training them is on your main building.
+- **Workers:** they mine and repair by themselves. To choose for one, tap it and press Ore, Gas or Repair, or tap an ore patch, a gas building or something damaged. It keeps that job until the ore or gas runs out. Mycel workers can't repair.
+
+More workers are trained for you. The switch for training them is on your main building.
 
 ## Building the app
 
