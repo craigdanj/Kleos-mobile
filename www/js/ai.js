@@ -4,9 +4,9 @@
 
   // Build order: [building role, how many, workers needed first]
   const PLAN = [
-    ['barracks', 1, 11], ['extractor', 1, 13], ['barracks', 2, 15], ['core', 2, 18], ['factory', 1, 18], ['forge', 1, 20],
-    ['extractor', 2, 21], ['barracks', 3, 24], ['starport', 1, 26], ['turret', 2, 26], ['factory', 2, 30], ['extractor', 3, 30],
-    ['core', 3, 33], ['barracks', 4, 34], ['starport', 2, 36], ['extractor', 4, 36], ['barracks', 5, 42], ['core', 4, 44],
+    ['barracks', 1, 9], ['extractor', 1, 10], ['barracks', 2, 12], ['core', 2, 14], ['factory', 1, 14], ['forge', 1, 15],
+    ['extractor', 2, 16], ['turret', 1, 17], ['starport', 1, 18], ['barracks', 3, 20], ['factory', 2, 20], ['extractor', 3, 21],
+    ['core', 3, 24], ['starport', 2, 24], ['extractor', 4, 25],
   ];
 
   K.AI = class {
@@ -17,7 +17,7 @@
       const e = sim.players[1 - pid].start, s = this.p.start;
       // Gather the army outside the ramp, between home and the first expansion.
       const nat = this.sites()[1], d = hyp(e.x - nat.x, e.y - nat.y);
-      this.rally = { x: nat.x + (e.x - nat.x) / d * 210, y: nat.y + (e.y - nat.y) / d * 210 };
+      this.rally = { x: nat.x + (e.x - nat.x) / d * 150, y: nat.y + (e.y - nat.y) / d * 150 };
       this.home = s; this.enemy = { x: e.x, y: e.y };
     }
     // Base sites, nearest first by walking distance.
@@ -30,7 +30,14 @@
       return this.siteList;
     }
     update() {
-      if (this.sim.time < this.next || this.sim.winner !== null || !this.p.alive) return;
+      if (!this.look()) return;
+      this.work(); this.expand(); this.produce(); this.command();
+    }
+    // For a person: keep workers busy, gas staffed, buildings patched up, and cores making workers unless told not to.
+    tend(train) { if (this.look()) this.work(train); }
+    // Take stock of the situation. False when it isn't time to think yet.
+    look() {
+      if (this.sim.time < this.next || this.sim.winner !== null || !this.p.alive) return false;
       this.next = this.sim.time + this.lv.think;
       const s = this.sim, id = this.pid;
       this.mine = s.units.filter((u) => u.owner === id);
@@ -46,7 +53,7 @@
         const d = K.BUILDINGS[o.type];
         this.pending.push({ tx: o.tx, ty: o.ty, w: d.w, h: d.h }); this.reserve.ore += d.ore; this.reserve.gas += d.gas;
       }
-      this.work(); this.expand(); this.produce(); this.command();
+      return true;
     }
     cmd(c) { this.sim.cmd(this.pid, c); }
     count(role) {
@@ -57,7 +64,7 @@
     }
     can(c) { return this.p.ore - this.reserve.ore >= c.ore && this.p.gas - this.reserve.gas >= c.gas; }
 
-    work() {
+    work(train = true) {
       const s = this.sim, cores = this.blds.filter((b) => b.def.role === 'core' && b.done);
       const job = (w) => w.orders[0] && w.orders[0].t === 'gather' ? s.get(w.orders[0].id) : null;
       const on = (id) => this.workers.filter((w) => w.orders[0] && w.orders[0].t === 'gather' && w.orders[0].id === id).length;
@@ -67,7 +74,7 @@
         if (m) this.cmd({ c: 'gather', ids: [w.id], id: m.id });
       }
       // Three on every extractor.
-      for (const x of this.blds) if (x.def.role === 'extractor' && x.done && s.get(x.vent).amount > 0 && on(x.id) < 3 && this.workers.length > 10) {
+      for (const x of this.blds) if (x.def.role === 'extractor' && x.done && s.get(x.vent).amount > 0 && on(x.id) < 3 && this.workers.length > 6) {
         const w = this.pick(x.x, x.y); if (w) this.cmd({ c: 'gather', ids: [w.id], id: x.id });
       }
       // Move surplus miners to bases with room.
@@ -89,7 +96,7 @@
       for (const l of load) room += l.ore.length * 2;
       room += this.blds.filter((b) => b.def.role === 'extractor').length * 3 + this.blds.filter((b) => b.def.role === 'core' && !b.done).length * 10;
       const want = Math.min(this.lv.workers, room + 2);
-      for (const c of cores) if (this.workers.length + this.blds.reduce((n, b) => n + b.queue.filter((q) => q.type === this.f.worker).length, 0) < want && c.queue.length < this.lv.queue && this.p.ore >= 50) this.cmd({ c: 'train', ids: [c.id], type: this.f.worker });
+      if (train) for (const c of cores) if (this.workers.length + this.blds.reduce((n, b) => n + b.queue.filter((q) => q.type === this.f.worker).length, 0) < want && c.queue.length < this.lv.queue && this.p.ore >= 50) this.cmd({ c: 'train', ids: [c.id], type: this.f.worker });
     }
     pick(x, y) {
       let best = null, bd = 1e9;
@@ -121,7 +128,7 @@
       const nearOre = s.res.filter((r) => hyp(r.x - base.x, r.y - base.y) < 500);
       let best = null, bs = 1e9;
       for (let k = 0; k < 260; k++) {
-        const a = s.rnd() * 6.283, r = 5 + s.rnd() * 15;
+        const a = s.rnd() * 6.283, r = 5 + s.rnd() * 12;
         const tx = Math.round(base.tx + 1.5 + Math.cos(a) * r - d.w / 2), ty = Math.round(base.ty + 1 + Math.sin(a) * r - d.h / 2);
         if (!s.canPlace(this.pid, type, tx, ty)) continue;
         // Leave a lane all around so nothing gets walled in.
@@ -157,7 +164,7 @@
     }
     expand() {
       const p = this.p, prod = this.blds.filter((b) => b.done && b.def.trains).length;
-      const pendingCap = this.blds.filter((b) => !b.done && b.def.supply).reduce((n, b) => n + b.def.supply, 0) + this.ordered('depot') * 8;
+      const pendingCap = this.blds.filter((b) => !b.done && b.def.supply).reduce((n, b) => n + b.def.supply, 0) + this.ordered('depot') * 12;
       if (p.cap + pendingCap < K.MAX_SUPPLY && p.supply + 3 + prod * 2 > p.cap + pendingCap) this.start('depot');
       if (!this.blds.some((b) => b.def.role === 'core')) this.start('core');
       let saving = 0;
@@ -171,7 +178,7 @@
         if (!this.start(role) && ++saving >= 1) break;
       }
       // Floating a lot of ore: add production.
-      if (p.ore > 700 && this.count('barracks') < 7 && this.count('core') >= 2) this.start('barracks');
+      if (p.ore > 700 && this.count('barracks') < 5 && this.count('core') >= 2) this.start('barracks');
       if (p.ore > 900 && this.count('core') < this.lv.bases + 1) this.start('core');
     }
     produce() {
@@ -229,7 +236,7 @@
       const maxed = this.p.supply >= K.MAX_SUPPLY - 8;
       if (!threat && size(away) < this.wave * 0.3 && s.time > this.lv.firstAttack && (size(home) >= this.wave || maxed)) {
         for (const u of home) this.attackers.add(u.id);
-        this.sent = size(home) + size(away); this.wave = Math.min(75, this.lv.army - 4, this.wave + this.lv.grow); this.target = null;
+        this.sent = size(home) + size(away); this.wave = Math.min(50, this.lv.army - 4, this.wave + this.lv.grow); this.target = null;
         this.go(home);
       } else if (away.length) {
         if (size(away) < this.sent * 0.25 && this.foes.some((f) => hyp(f.x - away[0].x, f.y - away[0].y) < 400)) {
