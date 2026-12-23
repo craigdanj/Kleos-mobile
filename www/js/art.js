@@ -155,6 +155,10 @@
   K.icon = function (type, team, size) {
     const c = canvas(size * 2, size * 2), g = c.getContext('2d'); g.scale(2, 2); g.translate(size / 2, size / 2);
     const d = K.UNITS[type] || K.BUILDINGS[type];
+    if (K.MODELS && K.MODELS[type]) { // has an isometric model: show that, facing the viewer's left
+      const s = K.ISO.sheet(type, team), a = d.bld ? 0 : Math.PI * 0.625, w = s.cw / K.ISO.S, h = s.ch / K.ISO.S, k = size * (d.bld ? 1.04 : 1.4) / Math.max(w, h);
+      const X = (s.ox - w / 2 + (d.bld ? 0 : w * 0.06)) * k, Y = (s.oy - h / 2) * k; K.ISO.draw(g, s, a, X, Y, k); if (K.MODELS[type + ':top']) K.ISO.draw(g, K.ISO.sheet(type, team, 'top'), a, X, Y, k); return c;
+    }
     if (d.bld) {
       const k = size * 0.86 / (Math.max(d.w, d.h) * T); g.scale(k, k); g.drawImage(K.sprite(type, team), -d.w * T / 2, -d.h * T / 2, d.w * T, d.h * T);
       if (d.role === 'turret') g.drawImage(K.sprite(type, team, 'top'), -30, -30, 60, 60);
