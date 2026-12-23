@@ -3,7 +3,7 @@ const assert = require('assert'), K = require('./load.js'), T = K.TILE;
 const make = (map = 'ember', f0, f1) => { const s = new K.Sim({ map, seed: 5, players: [{ faction: f0 || 'vanguard' }, { faction: f1 || 'vanguard' }] }); s.players[0].seen.fill(1); return s; };
 const run = (s, sec) => { for (let i = 0; i < sec * 30; i++) { s.step(); s.events.length = 0; } };
 const tests = {
-  'both maps are fair and every base can be reached'() {
+  'maps are fair and every base can be reached'() {
     for (const id in K.MAPS) {
       const m = K.makeMap(id), n = new K.Nav(m.wall), N = K.N;
       for (let i = 0; i < N * N; i++) assert.equal(m.wall[i], m.wall[N * N - 1 - i]);
@@ -14,7 +14,12 @@ const tests = {
   'main walls have only the intended entrances'() {
     // Walk along the middle of each wall and count the separate openings.
     const open = (id, cx, cy, r, from, to) => { const w = K.makeMap(id).wall; let n = 0, was = false; for (let a = from; a <= to; a += 0.5) { const x = Math.round(cx + Math.cos(a * Math.PI / 180) * r), y = Math.round(cy + Math.sin(a * Math.PI / 180) * r); if (x < 0 || y < 0 || x >= K.N || y >= K.N) continue; const o = !w[y * K.N + x]; if (o && !was) n++; was = o; } return n; };
-    assert.equal(open('ember', 0, 63, 27, -89, -1), 1); assert.equal(open('drift', 0, 32, 21, -89, 89), 2);
+    assert.equal(open('ember', 0, 63, 27, -89, -1), 1); assert.equal(open('drift', 0, 32, 21, -89, 89), 2); assert.equal(open('crater', 0, 63, 26, -89, -1), 1);
+    // Twin Hollow: with the gate shut, nothing gets out. Long Divide: open at both ends.
+    const reach = (id, shut) => { const m = K.makeMap(id), w = m.wall.slice(); for (let y = 0; y < K.N; y++) for (let x = 0; x < K.N; x++) if (shut(x, y) || shut(K.N - 1 - x, K.N - 1 - y)) w[y * K.N + x] = 1; const n = new K.Nav(w), [a, b] = m.bases.filter((q) => q.main); return n.area(a.tx, a.ty) === n.area(b.tx, b.ty); };
+    assert(!reach('hollow', (x, y) => Math.abs(x - 26) < 3 && Math.abs(y - 42) < 6));
+    const ne = (x, y) => Math.abs(x + y - 63) < 6 && x - y > 24, sw = (x, y) => Math.abs(x + y - 63) < 6 && y - x > 24;
+    { const m = K.makeMap('divide'), end = (f) => { const w = m.wall.slice(); for (let y = 0; y < K.N; y++) for (let x = 0; x < K.N; x++) if (f(x, y)) w[y * K.N + x] = 1; const n = new K.Nav(w), [a, b] = m.bases.filter((q) => q.main); return n.area(a.tx, a.ty) === n.area(b.tx, b.ty); }; assert(end(ne)); assert(end(sw)); assert(!reach('divide', ne)); }
     // Resources must not sit inside rock.
     for (const id in K.MAPS) { const m = K.makeMap(id); for (const b of m.bases) for (const r of [...b.ore, ...b.gas]) for (let y = r.ty; y < r.ty + r.h; y++) for (let x = r.tx; x < r.tx + r.w; x++) assert(!m.wall[y * K.N + x], `${id} resource in rock at ${x},${y}`); }
   },
@@ -25,6 +30,10 @@ const tests = {
       s.cmd(0, { c: 'move', ids, x: b.x, y: b.y }); run(s, 75);
       for (const i of ids) { const u = s.get(i); assert(Math.hypot(u.x - b.x, u.y - b.y) < 200, `${id}: ${u.type} stopped ${Math.hypot(u.x - b.x, u.y - b.y) | 0}px away`); assert.equal(u.orders.length, 0); }
     }
+  },
+  'golden ore pays 60% more'() {
+    const s = make('crater'), g = s.map.bases.find((b) => b.rich && b.side === 0), pay = (at) => { const w = s.addUnit(0, 'rigger', at.x, at.y + 80), m = s.nearRes(w, 'ore', at.x, at.y); s.cmd(0, { c: 'gather', ids: [w.id], id: m.id }); for (let i = 0; i < 900 && !w.carry; i++) s.step(); return w.carry.n; };
+    assert.equal(pay(g), 8); assert.equal(pay(s.players[0].start), 5);
   },
   'mining pays steadily'() { const s = make(); run(s, 60); const o = s.players[0].stats.ore; assert(o > 350 && o < 700, 'ore ' + o); },
   'cancelling refunds in full from a queue and 75% for a building'() {

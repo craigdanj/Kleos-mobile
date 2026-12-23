@@ -20,7 +20,10 @@
   const WEST = { ore: [[-7, -5], [-9, -4], [-8, -2], [-9, 0], [-8, 2], [-9, 3], [-7, 4], [-5, 5]], gas: [[-4, -7], [-1, 5]] };
   const SOUTH = { ore: [[-6, 5], [-4, 6], [-2, 7], [0, 6], [2, 7], [4, 6], [6, 5], [7, 3]], gas: [[-8, 0]] };
   const flipX = (l) => ({ ore: l.ore.map(([x, y]) => [-2 - x, y]), gas: l.gas.map(([x, y]) => [-2 - x, y]) });
+  const flipY = (l) => ({ ore: l.ore.map(([x, y]) => [x, -y]), gas: l.gas.map(([x, y]) => [x, -1 - y]) });
   const oneGas = (l) => ({ ore: l.ore, gas: l.gas.slice(0, 1) });
+  const rich = (l) => ({ ore: l.ore, gas: [], rich: true });
+  const wobble = (x, y, s) => (K.noise(x * 0.22, y * 0.22, s) - 0.5) * 3; // keeps straight walls from looking ruled
 
   K.MAPS = {
     ember: {
@@ -43,6 +46,40 @@
       },
       blobs: [[31.5, 31.5, 4], [29, 43, 2.8]],
     },
+    crater: {
+      name: 'Golden Crater', note: 'Golden ore in the middle pays 60% more. Fight for it.', seed: 47,
+      ground: [[112, 82, 52], [152, 116, 70]], tint: [120, 70, 44], rock: [82, 52, 44], top: [138, 92, 62],
+      bases: [[11, 52, WEST], [37, 54, oneGas(SOUTH)], [23, 32, rich(WEST)]],
+      wall(x, y) {
+        const dy = 63 - y, d = Math.hypot(x, dy), a = Math.atan2(dy, x) * 180 / Math.PI;
+        return Math.abs(d - 26) < 1.5 && Math.abs(a - 42) > 11;
+      },
+      blobs: [[31.5, 43, 2.8], [10, 27, 3.2]],
+    },
+    flats: {
+      name: 'Dust Flats', note: 'No walls anywhere. Expect early attacks from any side.', seed: 63,
+      ground: [[126, 112, 84], [160, 146, 110]], tint: [112, 92, 66], rock: [88, 74, 62], top: [142, 124, 98],
+      bases: [[11, 52, WEST], [11, 32, oneGas(WEST)], [40, 54, oneGas(SOUTH)]],
+      wall: () => false,
+      blobs: [[31.5, 31.5, 2.6], [24, 33, 2], [22, 55, 2.2], [36, 41, 2.2], [23, 24, 1.8]],
+    },
+    divide: {
+      name: 'Long Divide', note: 'A ridge splits the map. March round either end, or fly over.', seed: 81,
+      ground: [[70, 88, 74], [98, 120, 94]], tint: [52, 78, 76], rock: [54, 60, 66], top: [104, 116, 108],
+      bases: [[11, 11, WEST], [12, 35, oneGas(WEST)], [36, 9, oneGas(flipY(SOUTH))]],
+      wall: (x, y) => Math.abs(x + y - 63) < 4 + wobble(x, y, 81) && Math.abs(x - y) < 27,
+      blobs: [[23, 23, 2.4], [51, 5, 1.6], [5, 51, 1.6]],
+    },
+    hollow: {
+      name: 'Twin Hollow', note: 'Two bases behind one gate. Build up safely, then break out.', seed: 97,
+      ground: [[84, 72, 98], [114, 100, 128]], tint: [70, 54, 96], rock: [58, 48, 76], top: [116, 100, 140],
+      bases: [[11, 52, WEST], [11, 32, oneGas(WEST)], [38, 53, oneGas(SOUTH)]],
+      wall(x, y) {
+        const w = wobble(x, y, 97) * 0.5;
+        return (Math.abs(x - 26 - w) < 1.6 && y > 19 && Math.abs(y - 42) > 4) || (Math.abs(y - 20 - w) < 1.6 && x < 27);
+      },
+      blobs: [],
+    },
   };
 
   K.makeMap = function (id) {
@@ -59,7 +96,7 @@
       const rect = (x, y, w, h) => side ? { tx: N - x - w, ty: N - y - h, w, h } : { tx: x, ty: y, w, h };
       const core = rect(cx - 2, cy - 1, 4, 3);
       bases.push({
-        side, main: i === 0, ...core, x: (core.tx + 2) * K.TILE, y: (core.ty + 1.5) * K.TILE,
+        side, main: i === 0, rich: !!lay.rich, ...core, x: (core.tx + 2) * K.TILE, y: (core.ty + 1.5) * K.TILE,
         ore: lay.ore.map(([x, y]) => rect(cx + x, cy + y, 2, 1)),
         gas: lay.gas.map(([x, y]) => rect(cx + x, cy + y, 2, 2)),
       });
