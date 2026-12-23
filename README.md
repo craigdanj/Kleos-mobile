@@ -1,0 +1,29 @@
+# Kleos Mobile
+
+A short real-time strategy game for Android phones, held sideways. It shares its engine, three races and artwork with Kleos, the browser game, but has its own smaller maps, faster pacing and touch controls. A match takes about 8 minutes, against the computer.
+
+## Playing
+
+- **Build:** open Build and drag a building on to the map. It floats above your finger and snaps to a spot that works. Tap ✓ and a worker is sent. If you can't afford it yet, it waits. Tap a planned building to cancel it.
+- **Train:** tap a building, then a unit. Hold the unit button to keep repeating it. "Joins squad" picks the squad its units go to.
+- **Fight:** tap a squad, then tap the ground to advance or an enemy to attack. Tap the squad again to jump to it. Move and Retreat ignore enemies on the way.
+- **Look around:** drag with one finger, pinch to zoom, or tap the minimap.
+
+Workers mine, repair and train by themselves. The switch for training them is on your main building.
+
+## Building the app
+
+`./build.sh` makes `build/kleos.apk`, and `./build.sh install` also puts it on a phone connected with USB debugging on. It needs JDK 17 and Android's build tools, platform 36 and platform tools, by default in `../.android-tools`.
+
+The first build creates `debug.keystore`, which git ignores. Keep it: Android only accepts an update signed with the same key.
+
+To play in a browser instead, open `www/index.html` in a window that is wider than it is tall.
+
+## Layout
+
+- `www/js/data.js`, `mycel.js`, `lumen.js`: the races. `pace.js` adjusts them for short matches.
+- `www/js/sim.js`, `nav.js`, `map.js`, `ai.js`: the match itself, which runs without a screen.
+- `www/js/ui.js`, `main.js`: touch controls, menus and the game loop.
+- `www/js/render.js`, `art*.js`, `audio.js`: drawing and sound, all made in code.
+- `android/`: the app around the page.
+- `node test/rules.js` checks the rules. `node test/balance.js` plays the races against each other.
