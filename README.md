@@ -1,6 +1,6 @@
 # Kleos Mobile
 
-A short real-time strategy game for Android phones, held sideways. It shares its engine, three races and artwork with Kleos, the browser game, but has its own smaller maps, faster pacing and touch controls. A match takes about 8 minutes, against the computer.
+A short real-time strategy game for Android phones, held sideways. It shares its engine, three races and artwork with Kleos, the browser game, but has its own smaller maps, faster pacing and touch controls. A match takes about 10 minutes, against the computer.
 
 ## Playing
 
@@ -8,6 +8,8 @@ A short real-time strategy game for Android phones, held sideways. It shares its
 - **Train:** tap a building, then a unit. Hold the unit button to keep repeating it. "Joins squad" picks the squad its units go to.
 - **Fight:** tap a squad, then tap the ground to advance or an enemy to attack. Tap the squad again to jump to it. Move and Retreat ignore enemies on the way.
 - **Look around:** drag with one finger, pinch to zoom, or tap the minimap.
+
+There are six maps. On Golden Crater, the golden ore in the middle pays 60% more.
 
 Workers mine, repair and train by themselves. The switch for training them is on your main building.
 
@@ -26,4 +28,4 @@ To play in a browser instead, open `www/index.html` in a window that is wider th
 - `www/js/ui.js`, `main.js`: touch controls, menus and the game loop.
 - `www/js/render.js`, `art*.js`, `audio.js`: drawing and sound, all made in code.
 - `android/`: the app around the page.
-- `node test/rules.js` checks the rules. `node test/balance.js` plays the races against each other.
+- `node test/rules.js` checks the rules. `node test/balance.js` plays the races against each other, and `node test/show.js` prints the maps as text.
