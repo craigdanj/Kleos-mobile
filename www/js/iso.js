@@ -19,8 +19,8 @@
   // ---- shapes: x is forward, y is to the right, z is up ----
   class Mesh {
     constructor() { this.p = []; this.n = []; this.c = []; this.m = []; this.mats = []; this.f = [0, 0, 0, 1, 0, 1]; this.top = 0; this.mat({}); }
-    // Surface: sp shine, em own light, grain roughness of colour, size of that grain, plate spacing of hull plates.
-    mat(o) { this.mats.push({ sp: 0.2, em: 0, grain: 0.1, size: 2.2, plate: 0, ...o }); return this; }
+    // Surface: sp shine, em own light, grain roughness of colour, size of that grain, plate spacing of hull plates, edge brightness of outlines.
+    mat(o) { this.mats.push({ sp: 0.2, em: 0, grain: 0.1, size: 2.2, plate: 0, edge: 0.36, ...o }); return this; }
     // Draw inside a moved, turned and scaled frame.
     at(x, y, z, a, fn, k = 1) { const o = this.f, [ox, oy, oz, c, s, q] = o, p = Math.cos(a), r = Math.sin(a); this.f = [ox + (x * c - y * s) * q, oy + (x * s + y * c) * q, oz + z * q, c * p - s * r, s * p + c * r, q * k]; fn(this); this.f = o; }
     mir(fn) { fn(1); fn(-1); }
@@ -95,16 +95,19 @@
   }
   const MODELS = K.MODELS = {}; // type (or type + ':top') -> (mesh, team colours, pose) => draws the model
   K.POSES = {}; // type -> number of poses, when more than one
-  const buf = {}; const grab = (k, T, n, v) => { let b = buf[k]; if (!b || b.length < n) b = buf[k] = new T(Math.ceil(n * 1.2)); b.fill(v, 0, n); return b; };
+  // Two sets of scratch memory: one for pictures needed at once, one for the picture being prepared in the background.
+  const pools = [{}, {}], grabber = (buf) => (k, T, n, v) => { let b = buf[k]; if (!b || b.length < n) b = buf[k] = new T(Math.ceil(n * 1.2)); b.fill(v, 0, n); return b; };
 
-  // Work out every pixel of one picture: what is there, then how it is lit.
-  function shoot(s, dir) {
-    const { m, S, cw, ch, ox, oy, shadow } = s, W = cw * SS, H = ch * SS, q = S * SS, a = dir / s.n * TAU, c = Math.cos(a), sn = Math.sin(a), nt = m.m.length, P = s.P, Nn = s.N;
+  // Work out every pixel of one picture: what is there, then how it is lit. Pauses now and then, so that
+  // a big building can be spread over several frames.
+  function* work(s, dir, pool) {
+    const grab = grabber(pools[pool]), { m, S, cw, ch, ox, oy, shadow } = s, W = cw * SS, H = ch * SS, q = S * SS, a = dir / s.n * TAU, c = Math.cos(a), sn = Math.sin(a), nt = m.m.length, P = s.P, Nn = s.N;
     const dep = grab('dep', Float32Array, W * H, -1e9), hz = grab('hz', Float32Array, W * H, 0), id = grab('id', Int32Array, W * H, -1), nx = grab('nx', Float32Array, W * H, 0), ny = grab('ny', Float32Array, W * H, 0), nz = grab('nz', Float32Array, W * H, 0);
     // Shadows: the model seen from the light. Each cell holds the highest point the light meets there.
     const sq = s.sq, G = Math.ceil(s.reach * 2 * sq) + 2, map = grab('map', Float32Array, G * G, -1), half = G / 2;
     const v = new Float32Array(9), n = new Float32Array(9);
     for (let t = 0; t < nt; t++) {
+      if (t % 250 === 249) yield;
       for (let i = 0; i < 3; i++) { const o = t * 9 + i * 3, x = P[o], y = P[o + 1]; v[i * 3] = x * c - y * sn; v[i * 3 + 1] = x * sn + y * c; v[i * 3 + 2] = P[o + 2]; const nX = Nn[o], nY = Nn[o + 1]; n[i * 3] = nX * c - nY * sn; n[i * 3 + 1] = nX * sn + nY * c; n[i * 3 + 2] = Nn[o + 2]; }
       const X = (i) => ((v[i] - v[i + 1]) * A + ox) * q, Y = (i) => ((v[i] + v[i + 1]) * KY - v[i + 2] * VZ + oy) * q, D = (i) => (v[i] + v[i + 1]) * DX + v[i + 2] * SY, d0 = D(0), d1 = D(3), d2 = D(6);
       fill(X(0), Y(0), X(3), Y(3), X(6), Y(6), W, H, (i, e, f, g) => { const z = d0 * e + d1 * f + d2 * g; if (z <= dep[i]) return; dep[i] = z; id[i] = t; hz[i] = v[2] * e + v[5] * f + v[8] * g; nx[i] = n[0] * e + n[3] * f + n[6] * g; ny[i] = n[1] * e + n[4] * f + n[7] * g; nz[i] = n[2] * e + n[5] * f + n[8] * g; });
@@ -112,7 +115,7 @@
     }
     const dark = (x, y, z, bias) => { const u = (x + z * SHX) * sq + half - 0.5, w = (y + z * SHY) * sq + half - 0.5, i = u | 0, j = w | 0; if (i < 0 || j < 0 || i >= G - 1 || j >= G - 1) return 0; const o = j * G + i, f = u - i, g = w - j; return ((map[o] > z + bias) * (1 - f) + (map[o + 1] > z + bias) * f) * (1 - g) + ((map[o + G] > z + bias) * (1 - f) + (map[o + G + 1] > z + bias) * f) * g; };
     const im = s.g.createImageData(cw, ch), out = im.data, D = Math.max(2, Math.round(s.line * q)), near = Math.round(1.3 * q), far = Math.round(3.4 * q), AO = [[near, 0], [-near, 0], [0, near], [0, -near], [far, far], [-far, far], [far, -far], [-far, -far]];
-    for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+    for (let y = 0; y < ch; y++) { if (y % 6 === 5) yield; for (let x = 0; x < cw; x++) {
       let r = 0, g = 0, b = 0, hit = 0, sh = 0, tex = 0;
       for (let j = 0; j < SS; j++) for (let k = 0; k < SS; k++) {
         const px = x * SS + k, py = y * SS + j, i = py * W + px, dif = ((px + 0.5) / q - ox) / A;
@@ -122,7 +125,7 @@
         let X = nx[i], Y = ny[i], Z = nz[i]; const l = Math.hypot(X, Y, Z) || 1; X /= l; Y /= l; Z /= l; let nv = X * DX + Y * DX + Z * SY; if (nv < 0) { X = -X; Y = -Y; Z = -Z; nv = -nv; }
         // Outline where the model ends or steps back; a bright rim on edges that catch the light; darker creases.
         const at = (p) => (p >= 0 && p < W * H ? dep[p] : -1e9), fz = d - 3.2, L1 = px < D ? -1e9 : dep[i - D], R1 = px >= W - D ? -1e9 : dep[i + D], U1 = at(i - D * W), B1 = at(i + D * W);
-        const line = L1 < fz || R1 < fz || U1 < fz || B1 < fz ? 0.36 : 1;
+        const line = L1 < fz || R1 < fz || U1 < fz || B1 < fz ? M.edge : 1;
         let ao = 0; for (let e = 0; e < 8; e++) { const ax = px + AO[e][0], ay = py + AO[e][1]; if (ax < 0 || ay < 0 || ax >= W || ay >= H) continue; const e2 = dep[ay * W + ax] - d; if (e2 > 0.8 && e2 < 12) ao += e < 4 ? 0.085 : 0.06; }
         const ld = X * LIGHT[0] + Y * LIGHT[1] + Z * LIGHT[2], lit = Math.max(0, ld) * (1 - (ld > 0 ? dark(wx + X * 0.5, wy + Y * 0.5, z + Z * 0.5, 0.7) : 0) * 0.85);
         let tone = (0.44 + 0.12 * Z + 0.8 * lit) * (1 - ao) * (0.82 + 0.18 * Math.min(1, z / 9)), wear = 0;
@@ -136,8 +139,13 @@
       }
       const z = sh * 0.42, al = hit + z; if (al < 0.02) continue; const o = (y * cw + x) * 4;
       out[o] = (r + 18 * z) / al; out[o + 1] = (g + 11 * z) / al; out[o + 2] = (b + 24 * z) / al; out[o + 3] = al / (SS * SS) * 255;
-    }
+    } }
     s.g.putImageData(im, (dir % s.cols) * cw, (dir / s.cols | 0) * ch); s.done[dir] = 1; if (!--s.left) s.m = s.P = s.N = null; // finished with the model
+  }
+  let job = null; // the picture being prepared in the background
+  function shoot(s, dir) {
+    if (job && job.s === s && job.dir === dir) { while (!job.w.next().done); job = null; return; }
+    const w = work(s, dir, 0); while (!w.next().done);
   }
 
   const sheets = new Map(), queue = []; let spent = 0;
@@ -145,7 +153,7 @@
   I.sheet = function (type, team, part = 'body', pose = 0) {
     team = team > 0 ? 1 : 0; const key = part === 'top' ? type + ':top' : type, name = key + team + pose; let s = sheets.get(name); if (s) return s;
     const d = K.UNITS[type], turns = !!d || part === 'top', m = new Mesh(); MODELS[key](m, K.TEAMS[team], pose);
-    s = { m, P: Float32Array.from(m.p), N: Float32Array.from(m.n), S: d ? 3 : 2.5, n: turns ? DIRS : 1, cols: turns ? 4 : 1, top: m.top, shadow: part === 'body' && !(d && d.air), line: d ? 0.36 : 0.5 };
+    s = { race: (d || K.BUILDINGS[type] || {}).faction, m, P: Float32Array.from(m.p), N: Float32Array.from(m.n), S: d ? 3 : 2.5, n: turns ? DIRS : 1, cols: turns ? 4 : 1, top: m.top, shadow: part === 'body' && !(d && d.air), line: d ? 0.36 : 0.5 };
     let x0 = 0, x1 = 0, y0 = 0, y1 = 0, far = 0;
     for (let i = 0; i < s.n; i++) { const c = Math.cos(i / s.n * TAU), q = Math.sin(i / s.n * TAU); for (let o = 0; o < s.P.length; o += 3) { const x = s.P[o] * c - s.P[o + 1] * q, y = s.P[o] * q + s.P[o + 1] * c, z = s.P[o + 2], X = I.x(x, y), Y = I.y(x, y, z), gx = x + z * SHX, gy = y + z * SHY; if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; far = Math.max(far, Math.abs(gx), Math.abs(gy)); if (s.shadow) { const U = I.x(gx, gy), V = I.y(gx, gy); if (U < x0) x0 = U; if (U > x1) x1 = U; if (V < y0) y0 = V; if (V > y1) y1 = V; } } }
     s.reach = far + 1; s.sq = d ? 3 : 2; s.ox = 1 - x0; s.oy = 1 - y0; s.cw = Math.ceil((x1 + s.ox + 1) * s.S); s.ch = Math.ceil((y1 + s.oy + 1) * s.S);
@@ -163,13 +171,18 @@
   };
   // Prepare pictures ahead of time, a few milliseconds per frame.
   I.expect = function (factions) {
+    // Forget the pictures of races that are not playing.
+    for (const [name, s] of sheets) if (s.race && !factions.includes(s.race)) { s.c.width = s.c.height = 0; sheets.delete(name); if (job && job.s === s) job = null; }
     queue.length = 0; for (const [team, f] of factions.entries()) for (const d of [...Object.values(K.UNITS), ...Object.values(K.BUILDINGS)]) if (d.faction === f) { for (let p = 0; p < (K.POSES[d.id] || 1); p++) queue.push([d, team, 'body', p]); if (MODELS[d.id + ':top']) queue.push([d, team, 'top', 0]); }
     queue.sort((a, b) => cost(a) - cost(b)); // cheap early things first
   };
-  const cost = ([d, , , p]) => d.ore + d.gas * 2 + (d.worker ? -500 : 0) + p * 5 + (d.siege && p ? 300 : 0);
+  const cost = ([d, team, , p]) => team * 60 + d.ore + d.gas * 2 + (d.worker ? -500 : 0) + p * 5 + (d.siege && p ? 300 : 0);
   I.idle = function (ms) {
     spent = 0; const t = performance.now();
-    while (queue.length && performance.now() - t < ms) { const [d, team, part, p] = queue[0], s = I.sheet(d.id, team, part, p), i = s.done.indexOf(0); if (i < 0) queue.shift(); else shoot(s, i); }
+    while (performance.now() - t < ms) {
+      if (job) { if (job.w.next().done) job = null; continue; }
+      if (!queue.length) return; const [d, team, part, p] = queue[0], s = I.sheet(d.id, team, part, p), i = s.done.indexOf(0); if (i < 0) queue.shift(); else job = { s, dir: i, w: work(s, i, 1) };
+    }
   };
   I.tall = (type) => I.sheet(type, 0).top * (K.UNITS[type] ? K.SCALE : 1);
   I.stats = () => ({ sheets: sheets.size, mb: [...sheets.values()].reduce((a, s) => a + s.c.width * s.c.height * 4, 0) / 1e6, waiting: queue.length });

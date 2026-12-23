@@ -16,7 +16,7 @@
       this.cv.width = this.w * this.dpr; this.cv.height = this.h * this.dpr;
     }
     load(sim) {
-      this.sim = sim; this.land = K.paintGround(sim.map); this.terrain = this.land.ground; this.parts = []; this.fx = []; this.fogA = new Float32Array(N * N).fill(1);
+      this.sim = sim; I.expect(sim.players.map((p) => p.faction)); this.land = K.paintGround(sim.map); this.terrain = this.land.ground; this.parts = []; this.fx = []; this.fogA = new Float32Array(N * N).fill(1);
       this.decals = K.canvas(W / 4, W / 4); this.decG = this.decals.getContext('2d');
       const m = this.mini = K.canvas(192, 192), g = m.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(this.terrain, 0, 0, 192, 192);
     }
@@ -110,6 +110,7 @@
 
     // ---- frame ----
     draw(view, al, dt) {
+      I.idle(4);
       const g = this.g, c = this.cam, s = this.sim, me = view.me, vis = view.reveal ? null : s.players[me].vis;
       const sh = this.shake; this.shake = Math.max(0, sh - dt * 20);
       const ox = view.still ? 0 : (Math.random() - 0.5) * sh, oy = view.still ? 0 : (Math.random() - 0.5) * sh, k = c.z * this.dpr;
@@ -247,7 +248,7 @@
         this.progress(g, e); return;
       }
       I.draw(g, sh, 0, X, Y);
-      if (e.def.role === 'turret') I.draw(g, I.sheet(e.type, e.owner, 'top'), e.aim, X, Y - (K.MODELS[e.type + ':top'] ? 0 : sh.top * I.VZ));
+      if (e.def.role === 'turret') I.draw(g, I.sheet(e.type, e.owner, 'top'), e.aim, X, Y);
       const top = Y - sh.top * I.VZ;
       if (e.powered === false) { g.fillStyle = 'rgba(22,18,30,.8)'; g.beginPath(); g.arc(X, top, 15, 0, TAU); g.fill(); g.strokeStyle = '#ffd98a'; g.lineWidth = 2.6; g.lineJoin = 'round'; g.beginPath(); g.moveTo(X + 3, top - 10); g.lineTo(X - 5, top + 2); g.lineTo(X + 5, top - 1); g.lineTo(X - 3, top + 11); g.stroke(); }
       if (e.queue.length) { const f = 0.5 + 0.5 * Math.sin(now * 5); g.fillStyle = `rgba(255,226,160,${0.35 + 0.6 * f})`; for (const [a, b] of [[w / 2 - 5, -h / 2 + 5], [w / 2 - 5, h / 2 - 5], [-w / 2 + 5, h / 2 - 5]]) { g.beginPath(); g.arc(X + I.x(a, b), Y + I.y(a, b, 9), 2.6, 0, TAU); g.fill(); } }
@@ -260,10 +261,10 @@
     }
     drawUnit(g, u, now) {
       const s = this.sim, air = u.def.air, z = air ? I.ALT + Math.sin(now * 2 + u.id) * 1.5 : 0, X = I.x(u.dx, u.dy), Y = I.y(u.dx, u.dy, z), n = K.POSES[u.type], mid = I.tall(u.type) * 0.55 * I.VZ, a = I.angle(u.dir), light = K.TEAMS[u.owner].light;
-      const stride = u.moving && u.def.tags.includes('bio');
+      const stride = u.moving && !u.def.siege, floats = !air && u.def.faction === 'lumen' && !n;
       let pose = 0, bob = 0;
       if (u.def.siege) { const f = u.trans > 0 ? (u.transTo ? 1 - u.trans / 1.4 : u.trans / 1.4) : u.sieged ? 1 : 0; pose = n ? Math.round(f * 3) : 0; } else if (stride && n) pose = [1, 0, 2, 0][(now * 9 + u.id) % 4 | 0];
-      if (stride) bob = Math.abs(Math.sin(now * 14 + u.id)) * 1.3;
+      if (floats) bob = 1 + Math.sin(now * 2.4 + u.id); else if (stride && n) bob = Math.abs(Math.sin(now * 14 + u.id)) * 1.3;
       if (air && u.def.faction === 'vanguard') { // engines
         const l = u.r * (0.75 + Math.random() * 0.25) * (u.moving ? 1.2 : 0.7), bx = u.dx - Math.cos(u.dir) * u.r, by = u.dy - Math.sin(u.dir) * u.r; g.strokeStyle = light; g.globalAlpha = 0.7; g.lineCap = 'round'; g.lineWidth = 3;
         for (const o of [-1, 1]) { const ex = bx - Math.sin(u.dir) * o * 5, ey = by + Math.cos(u.dir) * o * 5; g.beginPath(); g.moveTo(I.x(ex, ey), I.y(ex, ey, z + 3)); g.lineTo(I.x(ex - Math.cos(u.dir) * l, ey - Math.sin(u.dir) * l), I.y(ex - Math.cos(u.dir) * l, ey - Math.sin(u.dir) * l, z + 3)); g.stroke(); } g.globalAlpha = 1;
@@ -271,7 +272,7 @@
       if (u.stim > 0) { g.fillStyle = 'rgba(255,120,80,.35)'; g.beginPath(); g.ellipse(X, Y, u.r + 5, (u.r + 5) * 0.577, 0, 0, TAU); g.fill(); }
       if (u.def.faction === 'lumen' && u.moving && Math.random() < 0.25) this.puff(u.dx - Math.cos(u.dir) * u.r, u.dy - Math.sin(u.dir) * u.r, 1, { c: light, v: 12, r: 1.8, life: 0.4, grow: -0.8, z: z + 4 });
       const body = I.sheet(u.type, u.owner, 'body', pose); I.draw(g, body, u.dir, X, Y - bob, K.SCALE);
-      if (u.def.turret) { const r = s.time - (u.shotT || -9) < 0.12 ? 3 : 0, b = I.angle(u.aim), lift = K.MODELS[u.type + ':top'] ? 0 : body.top * K.SCALE * I.VZ; I.draw(g, I.sheet(u.type, u.owner, 'top'), u.aim, X - Math.cos(b) * r, Y - Math.sin(b) * r - lift, K.SCALE); }
+      if (u.def.turret) { const r = s.time - (u.shotT || -9) < 0.12 ? 3 : 0, b = I.angle(u.aim); I.draw(g, I.sheet(u.type, u.owner, 'top'), u.aim, X - Math.cos(b) * r, Y - Math.sin(b) * r, K.SCALE); }
       if (u.sh > 0 && s.time - u.lastHit < 0.25) { g.globalAlpha = 1 - (s.time - u.lastHit) / 0.25; g.strokeStyle = '#bff0ff'; g.lineWidth = 2; g.beginPath(); g.ellipse(X, Y - mid, u.r + 4, (u.r + 4) * 0.8, 0, 0, TAU); g.stroke(); g.globalAlpha = 1; }
       if (u.carry) { const cx = X + Math.cos(a) * 10, cy = Y - 7 + Math.sin(a) * 8; g.fillStyle = u.carry.k === 'ore' ? (u.carry.rich ? '#ffc93d' : '#5fe0d8') : '#d66cc6'; g.strokeStyle = '#1b1b20'; g.lineWidth = 1; g.beginPath(); g.moveTo(cx - 4, cy); g.lineTo(cx, cy - 5); g.lineTo(cx + 4, cy); g.lineTo(cx, cy + 4); g.closePath(); g.fill(); g.stroke(); }
       if (u.cutting && s.time - u.cutting < 0.1 && Math.random() < 0.3) this.puff(u.dx + Math.cos(u.dir) * 14, u.dy + Math.sin(u.dir) * 14, 1, { c: ['#ffe2a0', '#fff'], v: 70, r: 1.2, life: 0.25, line: true, z: 7 });
