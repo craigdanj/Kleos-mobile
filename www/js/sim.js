@@ -246,6 +246,7 @@
           if (!this.players[pid].up.overdrive) break;
           for (const u of units) if (u.type === 'trooper' && u.hp > 10 && u.stim < 2) { u.hp -= 10; u.stim = 9; this.ev('stim', { x: u.x, y: u.y }); }
           break;
+        case 'squad': for (const e of sel) e.squad = c.n; break;
         case 'blink': {
           // The group jumps together, keeping its shape.
           const l = units.filter((u) => u.def.blink && u.blinkT <= 0); if (!l.length || !this.players[pid].up.phase) break;

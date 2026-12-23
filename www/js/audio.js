@@ -1,10 +1,10 @@
 // Every sound is synthesised, so there are no audio files.
 (function (K) {
   let ac = null, out, noise, last = {}, vol = 0.6;
-  try { const v = parseFloat(localStorage.getItem('kleos.volume')); if (v >= 0) vol = v; } catch { /* storage unavailable */ }
+  try { const v = parseFloat(localStorage.getItem('kleosm.volume')); if (v >= 0) vol = v; } catch { /* storage unavailable */ }
   const A = K.audio = {
     get volume() { return vol; },
-    set volume(v) { vol = v; if (out) out.gain.value = v * 0.5; try { localStorage.setItem('kleos.volume', v); } catch { /* fine */ } },
+    set volume(v) { vol = v; if (out) out.gain.value = v * 0.5; try { localStorage.setItem('kleosm.volume', v); } catch { /* fine */ } },
     unlock() {
       if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
       const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
@@ -12,6 +12,7 @@
       const cp = ac.createDynamicsCompressor(); out.connect(cp); cp.connect(ac.destination);
       noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     },
+    sleep(on) { if (ac) { if (on) ac.suspend(); else ac.resume(); } },
     // name, loudness 0-1, pan -1..1
     play(name, v = 1, pan = 0) {
       if (!ac || vol <= 0 || v < 0.03) return;
