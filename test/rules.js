@@ -96,6 +96,21 @@ const tests = {
   'a Popper takes a crowd with it'() {
     const s = make('ember', 'mycel'), p = s.addUnit(0, 'popper', 30 * T, 15 * T), l = []; for (let i = 0; i < 4; i++) l.push(s.addUnit(1, 'trooper', 30 * T + 60 + i * 12, 15 * T)); for (const u of l) s.cmd(1, { c: 'hold', ids: [u.id] }); p.hp = p.max = 9999; s.updVision(); s.cmd(0, { c: 'attack', ids: [p.id], id: l[0].id }); run(s, 3); assert(p.dead); assert(l.every((u) => u.hp < u.max));
   },
+  'a worker told to mine or repair is left to it'() {
+    const s = make(), h = new K.AI(s, 0, 'steward'), c = s.blds[0], v = s.res.find((r) => r.type === 'gas' && Math.hypot(r.x - c.x, r.y - c.y) < 400), x = s.addBld(0, 'extractor', v.tx, v.ty, true), go = (sec) => { for (let i = 0; i < sec * 30; i++) { s.step(); h.tend(false); s.events.length = 0; } };
+    const crew = () => s.units.filter((u) => u.owner === 0 && u.orders[0] && u.orders[0].id === x.id); s.players[0].ore = 5000; go(8); assert.equal(crew().length, 3);
+    // Off gas: it mines ore, and nobody takes its place.
+    const w = crew()[0], ore = s.res.find((r) => r.type === 'ore' && Math.hypot(r.x - c.x, r.y - c.y) < 400); h.tell(w, ore.id); go(20); assert.equal(s.get(w.orders[0].id).type, 'ore'); assert.equal(crew().length, 2);
+    // Repair, then back to ore. Then on to gas again.
+    c.hp = c.max - 60; h.tell(w, c.id, true); assert.equal(w.orders[0].t, 'repair'); go(20); assert(c.hp >= c.max); assert.equal(s.get(w.orders[0].id).type, 'ore');
+    h.tell(w, x.id); go(8); assert(crew().includes(w)); assert.equal(crew().length, 3);
+    // Away from the gas for a repair, it keeps its place.
+    for (let i = 0; i < 900 && w.inside; i++) s.step(); c.hp = c.max - 150; h.tell(w, c.id, true); go(3); assert.equal(w.orders[0].t, 'repair'); assert.equal(crew().length, 2); go(25); assert(crew().includes(w)); assert.equal(crew().length, 3);
+    // Asked while down in the gas: it obeys once it is out.
+    for (let i = 0; i < 900 && !w.inside; i++) s.step(); assert(w.inside); h.tell(w, ore.id); assert(w.asked); go(6); assert.equal(s.get(w.orders[0].id).type, 'ore'); assert(!w.inside);
+    // When the gas runs out, the helper takes over again.
+    h.tell(w, x.id); go(1); v.amount = 0; go(12); assert(!w.told); assert.equal(s.get(w.orders[0].id).type, 'ore');
+  },
   'losing every building ends the match'() { const s = make(); s.kill(s.blds.find((b) => b.owner === 1), 0); run(s, 0.1); assert.equal(s.winner, 0); },
 };
 let bad = 0;

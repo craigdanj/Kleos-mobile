@@ -37,7 +37,21 @@
       this.work(); this.expand(); this.produce(); this.command();
     }
     // For a person: keep workers busy, gas staffed, buildings patched up, and cores making workers unless told not to.
-    tend(train) { if (this.look()) this.work(train); }
+    tend(train) {
+      for (const w of this.sim.units) if (w.asked && w.owner === this.pid && !w.inside) { const q = w.asked; w.asked = null; this.tell(w, q.id, q.repair); }
+      if (this.look()) this.work(train);
+    }
+    // A person's order to one worker: mine this ore, staff this extractor, or repair this. The helper leaves
+    // that worker alone from then on, until what it mines runs out.
+    tell(w, id, repair = false) {
+      const s = this.sim, r = s.get(id); w.asked = null; if (!r) return;
+      if (w.inside) { w.asked = { id, repair }; return; } // down in the gas: as soon as it is out
+      const o = w.orders[0], now = o && o.t === 'gather' ? o.id : w.resume, was = now && s.get(now);
+      if (repair) { if (now) { w.resume = now; if (was) w.told = { gas: was.kind === 'bld', x: was.x, y: was.y }; } this.cmd({ c: 'repair', ids: [w.id], id }); return; }
+      // Taking a worker off gas means fewer there, so the helper doesn't send another in its place.
+      if (was !== r) { if (was && was.kind === 'bld') was.crew = Math.max(0, (was.crew ?? 3) - 1); if (r.kind === 'bld') r.crew = Math.min(3, (r.crew ?? 3) + 1); }
+      w.told = { gas: r.kind === 'bld', x: r.x, y: r.y }; w.resume = 0; this.cmd({ c: 'gather', ids: [w.id], id });
+    }
     // Take stock of the situation. False when it isn't time to think yet.
     look() {
       if (this.sim.time < this.next || this.sim.winner !== null || !this.p.alive) return false;
@@ -70,14 +84,19 @@
     work(train = true) {
       const s = this.sim, cores = this.blds.filter((b) => b.def.role === 'core' && b.done);
       const job = (w) => w.orders[0] && w.orders[0].t === 'gather' ? s.get(w.orders[0].id) : null;
-      const on = (id) => this.workers.filter((w) => w.orders[0] && w.orders[0].t === 'gather' && w.orders[0].id === id).length;
+      // Someone who is only away for a repair keeps the place.
+      const on = (id) => this.workers.filter((w) => w.orders[0] && ((w.orders[0].t === 'gather' && w.orders[0].id === id) || (w.told && w.orders[0].t === 'repair' && w.resume === id))).length;
+      for (const w of this.workers) if (w.told) {
+        if (!w.orders.length && w.resume) s.backToWork(w);
+        const r = job(w); if (r && (w.told.gas !== (r.kind === 'bld') || hyp(r.x - w.told.x, r.y - w.told.y) > 420)) w.told = null;
+      }
       for (const w of this.workers) if (!w.orders.length && cores.length) {
         const c = cores.reduce((a, b) => (hyp(a.x - w.x, a.y - w.y) < hyp(b.x - w.x, b.y - w.y) ? a : b));
         const m = s.nearRes(w, 'ore', c.x, c.y, 420) || s.nearRes(w, 'ore', c.x, c.y);
         if (m) this.cmd({ c: 'gather', ids: [w.id], id: m.id });
       }
       // Three on every extractor.
-      for (const x of this.blds) if (x.def.role === 'extractor' && x.done && s.get(x.vent).amount > 0 && on(x.id) < 3 && this.workers.length > 6) {
+      for (const x of this.blds) if (x.def.role === 'extractor' && x.done && s.get(x.vent).amount > 0 && on(x.id) < (x.crew ?? 3) && this.workers.length > 6) {
         const w = this.pick(x.x, x.y); if (w) this.cmd({ c: 'gather', ids: [w.id], id: x.id });
       }
       // Move surplus miners to bases with room.
@@ -85,14 +104,14 @@
       for (const w of this.workers) { const r = job(w); if (r && r.kind === 'res') { const l = load.find((q) => q.ore.includes(r)); if (l) l.n++; } }
       const over = load.find((l) => l.n > l.ore.length * 2 + 1), under = load.find((l) => l.n < l.ore.length * 1.6);
       if (over && under && over !== under) {
-        const ws = this.workers.filter((w) => { const r = job(w); return r && over.ore.includes(r) && !w.carry; }).slice(0, 3);
+        const ws = this.workers.filter((w) => { const r = job(w); return r && over.ore.includes(r) && !w.carry && !w.told; }).slice(0, 3);
         for (const w of ws) this.cmd({ c: 'gather', ids: [w.id], id: under.ore[0].id });
       }
       // Finish abandoned buildings and patch up damaged ones.
       for (const b of this.blds) {
         const busy = this.workers.filter((w) => w.orders.some((o) => o.id === b.id && (o.t === 'construct' || o.t === 'repair'))).length;
         if (!busy && this.f.repair && (this.f.build === 'hand' || b.done) && (!b.done || (b.hp < b.max * 0.7 && this.p.ore > 60))) {
-          const w = this.pick(b.x, b.y); if (w) { w.resume = w.orders[0].id; this.cmd({ c: b.done ? 'repair' : 'resume', ids: [w.id], id: b.id }); }
+          const w = this.pick(b.x, b.y) || this.pick(b.x, b.y, true); if (w) { w.resume = w.orders[0].id; this.cmd({ c: b.done ? 'repair' : 'resume', ids: [w.id], id: b.id }); }
         }
       }
       let room = 0;
@@ -101,10 +120,11 @@
       const want = Math.min(this.lv.workers, room + 2);
       if (train) for (const c of cores) if (this.workers.length + this.blds.reduce((n, b) => n + b.queue.filter((q) => q.type === this.f.worker).length, 0) < want && c.queue.length < this.lv.queue && this.p.ore >= 50) this.cmd({ c: 'train', ids: [c.id], type: this.f.worker });
     }
-    pick(x, y) {
+    // The nearest free miner. Workers under a person's orders are only used when told is set.
+    pick(x, y, told = false) {
       let best = null, bd = 1e9;
       for (const w of this.workers) {
-        const o = w.orders[0]; if (!o || o.t !== 'gather' || w.inside || w.orders.length > 1) continue;
+        const o = w.orders[0]; if (!o || o.t !== 'gather' || w.inside || w.orders.length > 1 || (w.told && !told)) continue;
         const r = this.sim.get(o.id); if (r && r.kind === 'bld') continue;
         const d = hyp(w.x - x, w.y - y) + (w.carry ? 150 : 0); if (d < bd) { bd = d; best = w; }
       }
