@@ -73,7 +73,15 @@
     $(id).innerHTML = Object.entries(src).map(([k, v]) => `<label><input type="radio" name="${key}" value="${k}" ${opt[key] === k ? 'checked' : ''}><b>${v.name}</b></label>`).join('');
     $(id).addEventListener('change', (e) => { opt[key] = e.target.value; store.set(key, e.target.value); tell(); if (key === 'map') setTimeout(() => game.attract(), 60); });
   };
+  // Small previews: rock, ore and where both sides start.
+  const preview = (id) => {
+    const m = K.makeMap(id), c = K.canvas(K.N, K.N), g = c.getContext('2d'), d = m.def, put = (r, col, e = 0) => { g.fillStyle = col; g.fillRect(r.tx - e, r.ty - e, r.w + 2 * e, r.h + 2 * e); };
+    g.fillStyle = `rgb(${d.ground[1]})`; g.fillRect(0, 0, K.N, K.N); g.fillStyle = `rgb(${d.rock})`; for (let i = 0; i < K.N * K.N; i++) if (m.wall[i]) g.fillRect(i % K.N, (i / K.N) | 0, 1, 1);
+    for (const b of m.bases) { for (const r of b.ore) put(r, b.rich ? '#ffcf4a' : '#36c4bd', 0.5); if (b.main) put(b, K.TEAMS[b.side].main, 2); }
+    return c;
+  };
   choices('races', K.FACTIONS, 'race'); choices('foes', FOES, 'foe'); choices('levels', LEVELS, 'level'); choices('maps', K.MAPS, 'map'); tell();
+  for (const i of $('maps').querySelectorAll('input')) i.after(preview(i.value));
   for (const id of ['play', 'again']) $(id).addEventListener('click', () => { K.audio.unlock(); game.start(); });
   for (const b of document.querySelectorAll('.tomenu')) b.addEventListener('click', () => game.attract());
   $('menub').addEventListener('click', () => game.pause(true)); $('resume').addEventListener('click', () => game.pause(false));

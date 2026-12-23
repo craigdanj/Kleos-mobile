@@ -3,7 +3,7 @@
   K.UPGRADES.phase = { name: 'Phase Step', max: 1, ore: [100], gas: [100], time: [50], key: 'O', desc: 'Lancers can jump up to 6 tiles, even over cliffs. 10 seconds to recharge.' };
 
   K.addFaction('lumen', {
-    name: 'Lumen', note: 'Few but powerful. Recharging shields, teleporting Lancers, bases that need power.',
+    name: 'Lumen', note: 'Few but powerful, with recharging shields. Needs power.',
     worker: 'mote', build: 'warp', repair: true, power: true,
     shield: { wait: 8, unit: 0.07, bld: 0.05 }, // seconds without damage, then share of the full shield per second
     upNames: { weapons: 'Focus', plating: 'Lattice' },
