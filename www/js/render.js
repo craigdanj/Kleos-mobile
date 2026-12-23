@@ -121,7 +121,7 @@
       g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#17121a'; g.fillRect(0, 0, this.cv.width, this.cv.height);
       const x0 = c.x - 90, y0 = c.y - 80, x1 = c.x + this.w / c.z + 90, y1 = c.y + this.h / c.z + 130;
       const on = (e) => { const X = I.x(e.x, e.y), Y = I.y(e.x, e.y); return X > x0 && X < x1 && Y > y0 && Y < y1; };
-      g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'medium';
+      g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'low'; // anything finer makes phones keep scaled copies of every picture, hundreds of MB
       this.up(g); this.drawRim(g); this.flat(g);
       // Only the part of the ground that can be on screen.
       const q = this.terrain.width / W, a = Math.max(0, I.world(c.x, c.y).x - 20), b = Math.max(0, I.world(c.x + this.w / c.z, c.y).y - 20), e1 = Math.min(W, I.world(c.x + this.w / c.z, c.y + this.h / c.z).x + 20), e2 = Math.min(W, I.world(c.x, c.y + this.h / c.z).y + 20), aw = e1 - a, bh = e2 - b;
@@ -322,7 +322,7 @@
     drawFog(g, p, dt) {
       const d = this.fogI.data, A = this.fogA, k = Math.min(1, dt * 7);
       for (let i = 0; i < N * N; i++) { const want = p.vis[i] ? 0 : p.seen[i] ? 0.45 : 0.84; A[i] += (want - A[i]) * k; d[i * 4] = 20; d[i * 4 + 1] = 15; d[i * 4 + 2] = 24; d[i * 4 + 3] = A[i] * 255; }
-      this.fogG.putImageData(this.fogI, 0, 0); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(this.fogC, 0, 0, W, W);
+      this.fogG.putImageData(this.fogI, 0, 0); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(this.fogC, 0, 0, W, W); g.imageSmoothingQuality = 'low';
     }
     // The minimap is the same diamond as the battlefield, so directions match.
     drawMini(g, w, h, view, pings) {
