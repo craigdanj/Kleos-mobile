@@ -1,6 +1,6 @@
 // Maps are drawn for one half and rotated 180 degrees for the other, so both sides are equal.
 (function (K) {
-  const N = K.N = 96;
+  const N = K.N = 64;
 
   function hash(x, y, s) {
     let h = (x * 374761393 + y * 668265263 + s * 1274126177) | 0;
@@ -23,25 +23,25 @@
   const oneGas = (l) => ({ ore: l.ore, gas: l.gas.slice(0, 1) });
 
   K.MAPS = {
-    cinder: {
-      name: 'Cinder Basin', note: 'One ramp into each main base. A good first map.', seed: 11,
+    ember: {
+      name: 'Ember Pass', note: 'One ramp into each main base. A good first map.', seed: 11,
       ground: [[104, 84, 68], [139, 113, 88]], tint: [92, 64, 60], rock: [74, 54, 58], top: [118, 92, 84],
-      bases: [[13, 82, WEST], [49, 84, SOUTH], [12, 50, oneGas(WEST)], [80, 82, oneGas(flipX(WEST))]],
+      bases: [[11, 50, WEST], [38, 54, oneGas(SOUTH)], [11, 21, oneGas(WEST)]],
       wall(x, y) {
-        const dx = x, dy = 95 - y, d = Math.hypot(dx, dy), a = Math.atan2(dy, dx) * 180 / Math.PI;
-        return Math.abs(d - 34) < 1.7 && Math.abs(a - 20) > 6.5;
+        const dy = 63 - y, d = Math.hypot(x, dy), a = Math.atan2(dy, x) * 180 / Math.PI;
+        return Math.abs(d - 27) < 1.6 && Math.abs(a - 38) > 8.5;
       },
-      blobs: [[42, 69, 5], [59, 71, 4.5], [30, 57, 4], [47.5, 47.5, 6], [66, 58, 4.5], [66, 87, 4]],
+      blobs: [[31.5, 31.5, 4.5], [22, 31, 2.6], [36, 42, 2.6]],
     },
-    rime: {
-      name: 'Rime Crossing', note: 'Two entrances to defend and a split centre.', seed: 29,
+    drift: {
+      name: 'White Drift', note: 'Two entrances to defend.', seed: 29,
       ground: [[108, 124, 130], [150, 166, 168]], tint: [84, 104, 122], rock: [66, 78, 96], top: [186, 200, 204],
-      bases: [[13, 48, WEST], [14, 84, oneGas(WEST)], [13, 11, oneGas(WEST)], [48, 82, SOUTH]],
+      bases: [[11, 32, WEST], [17, 54, oneGas(flipX(SOUTH))], [38, 54, oneGas(SOUTH)]],
       wall(x, y) {
-        const d = Math.hypot(x, y - 48), a = Math.atan2(y - 48, x) * 180 / Math.PI;
-        return Math.abs(d - 27) < 1.6 && Math.abs(Math.abs(a) - 42) > 8;
+        const d = Math.hypot(x, y - 32), a = Math.atan2(y - 32, x) * 180 / Math.PI;
+        return Math.abs(d - 21) < 1.5 && Math.abs(Math.abs(a) - 32) > 11;
       },
-      blobs: [[47.5, 47.5, 5], [47, 65, 4.5], [33, 72, 4], [36, 26, 4.5], [30, 88, 3.5], [62, 73, 4]],
+      blobs: [[31.5, 31.5, 4], [29, 43, 2.8]],
     },
   };
 
