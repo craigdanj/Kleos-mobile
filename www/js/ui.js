@@ -1,6 +1,6 @@
 // Touch input and the panels around the battlefield. The player commands squads and buildings, never single units.
 (function (K) {
-  const T = K.TILE, N = K.N, W = N * T, ME = 0, SQUADS = 3;
+  const T = K.TILE, N = K.N, W = N * T, I = K.ISO, ME = 0, SQUADS = 3;
   const $ = (id) => document.getElementById(id), hyp = Math.hypot;
   const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
   const G = {
@@ -32,7 +32,7 @@
         ['Tap a squad, then tap the ground to advance or an enemy to attack', () => this.army().some((u) => u.kills)],
         [`Take a second base with a new ${nm('core')}`, () => sim.blds.filter((b) => b.owner === ME && b.def.role === 'core').length > 1],
       ];
-      this.R.center(c.x + 90, c.y); this.hud();
+      this.R.center(c.x + 50, c.y - 20); this.hud();
     }
     icon(type, team = 0) { const k = type + team; let u = this.icons.get(k); if (!u) { u = K.icon(type, team, 48).toDataURL(); this.icons.set(k, u); } return u; }
     army() { return this.sim.units.filter((u) => u.owner === ME && !u.def.worker); }
@@ -44,14 +44,15 @@
 
     // ---- touching the map ----
     pick(x, y) {
-      const s = this.sim, slop = 13 / this.R.cam.z; let best = null, bd = 1e9; const foes = this.chosen().length > 0;
+      const s = this.sim, slop = 13 / this.R.cam.z, X = I.x(x, y), Y = I.y(x, y); let best = null, bd = 1e9; const foes = this.chosen().length > 0;
       for (const u of s.units) {
         if (u.inside || !s.canSee(ME, u) || (u.owner === ME && u.def.worker)) continue;
-        const d = hyp(u.x - x, u.y - (u.def.air ? 10 : 0) - y) - u.r; if (d < slop && d - (foes && u.owner !== ME ? 30 : 0) < bd) { bd = d - (foes && u.owner !== ME ? 30 : 0); best = u; }
+        const d = hyp(I.x(u.x, u.y) - X, I.y(u.x, u.y, 8 + (u.def.air ? I.ALT : 0)) - Y) - u.r; if (d < slop && d - (foes && u.owner !== ME ? 30 : 0) < bd) { bd = d - (foes && u.owner !== ME ? 30 : 0); best = u; }
       }
-      const inR = (e) => x >= e.tx * T && y >= e.ty * T && x < (e.tx + e.w) * T && y < (e.ty + e.h) * T;
+      // Tapping any part of a tall building counts, not just its footprint. The nearest one wins.
+      const inR = (e) => this.R.covers(e, x, y), near = (l) => l.filter(inR).sort((a, b) => b.x + b.y - a.x - a.y)[0];
       if (best && !(best.owner === ME && s.blds.some((b) => b.owner === ME && inR(b)))) return best;
-      return s.blds.find((b) => inR(b) && s.canSee(ME, b)) || [...s.players[ME].ghosts.values()].find(inR) || null;
+      return near(s.blds.filter((b) => s.canSee(ME, b))) || near([...s.players[ME].ghosts.values()]) || null;
     }
     tap(sx, sy) {
       const p = this.R.toWorld(sx, sy), { x, y } = p;
@@ -152,7 +153,7 @@
       });
       const up = (e) => { const t = this.touch.get(e.pointerId); if (!t) return; this.touch.delete(e.pointerId); if (this.ghost) this.ghost.drag = false; if (!t.moved && e.type === 'pointerup' && this.active) this.tap(t.x, t.y); };
       cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-      const mini = (e) => { const r = this.mm.getBoundingClientRect(); this.R.center((e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * W); };
+      const mini = (e) => { const r = this.mm.getBoundingClientRect(); const k = 2 * W * I.A / r.width, p = I.world((e.clientX - r.left - r.width / 2) * k, (e.clientY - r.top) * k); this.R.center(p.x, p.y); };
       this.mm.addEventListener('pointerdown', (e) => { if (!this.active) return; this.mmOn = true; try { this.mm.setPointerCapture(e.pointerId); } catch { /* synthetic */ } mini(e); });
       this.mm.addEventListener('pointermove', (e) => { if (this.mmOn) mini(e); }); for (const n of ['pointerup', 'pointercancel']) this.mm.addEventListener(n, () => { this.mmOn = false; });
 
@@ -274,18 +275,20 @@
       if (g && g.drag) { // carried by a finger: float above it, and scroll near the edges
         const q = g.drag, d = K.BUILDINGS[g.type], E = 44, v = 620 * dt / R.cam.z; let mx = 0, my = 0;
         if (q.x < E) mx = -1; if (q.x > R.w - E) mx = 1; if (q.y < E) my = -1; if (q.y > R.h - E) my = 1; if (mx || my) { R.cam.x += mx * v; R.cam.y += my * v; R.clamp(); }
-        const p = R.toWorld(q.x, q.y); if (q.carry) this.aimGhost(p.x, p.y - d.h * T / 2 - 46 / R.cam.z); else this.aimGhost(p.x + q.dx, p.y + q.dy);
+        const p = R.toWorld(q.x, q.y - (q.carry ? 46 + (d.w + d.h) * T / 2 * I.KY * R.cam.z : 0)); if (q.carry) this.aimGhost(p.x, p.y); else this.aimGhost(p.x + q.dx, p.y + q.dy);
       }
       const pl = $('place'); pl.hidden = !g || !!(g.drag && g.drag.carry);
-      if (!pl.hidden) { const d = K.BUILDINGS[g.type], z = R.cam.z, x = ((g.tx + d.w / 2) * T - R.cam.x) * z, y = ((g.ty + d.h) * T - R.cam.y) * z + 10; pl.style.transform = `translate(${Math.max(70, Math.min(R.w - 70, x)) - 62}px, ${Math.max(6, Math.min(R.h - 62, y))}px)`; $('yes').classList.toggle('no', !g.ok); }
+      if (!pl.hidden) { const d = K.BUILDINGS[g.type], x = R.toScreen((g.tx + d.w / 2) * T, (g.ty + d.h / 2) * T).x, y = R.toScreen((g.tx + d.w) * T, (g.ty + d.h) * T).y + 10; pl.style.transform = `translate(${Math.max(70, Math.min(R.w - 70, x)) - 62}px, ${Math.max(6, Math.min(R.h - 62, y))}px)`; $('yes').classList.toggle('no', !g.ok); }
       const why = $('why'); why.hidden = !g; if (g) { const d = K.BUILDINGS[g.type], t = g.ok ? `${d.name}: drag to adjust, then confirm` : g.why; if (why.textContent !== t) why.textContent = t; why.classList.toggle('bad', !g.ok); }
-      this.fast += dt; if (this.fast > 0.1) { this.fast = 0; if (g && !g.drag) this.aimGhost(g.x, g.y); this.hud(); R.drawMini(this.mg, this.mm.width, this.view(), this.pings); }
+      this.fast += dt; if (this.fast > 0.1) { this.fast = 0; if (g && !g.drag) this.aimGhost(g.x, g.y); this.hud(); R.drawMini(this.mg, this.mm.width, this.mm.height, this.view(), this.pings); }
     }
     view() { const b = this.building(); return { me: ME, sel: new Set(b ? [b.id] : this.chosen().map((u) => u.id)), hover: 0, overlay: (g) => this.overlay(g) }; }
+    // Drawn on the ground, in world coordinates; stand() draws a see-through building on top.
     overlay(g) {
-      const s = this.sim, z = this.R.cam.z, b = this.building();
-      if (b && b.rally) { g.setLineDash([6 / z, 5 / z]); g.lineWidth = 1.6 / z; g.strokeStyle = '#d9ffe0'; g.beginPath(); g.moveTo(b.x, b.y); g.lineTo(b.rally.x, b.rally.y); g.stroke(); g.setLineDash([]); g.fillStyle = '#d9ffe0'; g.beginPath(); g.moveTo(b.rally.x, b.rally.y); g.lineTo(b.rally.x, b.rally.y - 22); g.lineTo(b.rally.x + 14, b.rally.y - 16); g.lineTo(b.rally.x + 1.5, b.rally.y - 10); g.fill(); }
-      for (const q of this.plans) { const d = K.BUILDINGS[q.type]; g.globalAlpha = 0.45; g.drawImage(K.sprite(q.type, ME), q.tx * T, q.ty * T, d.w * T, d.h * T); g.globalAlpha = 1; g.strokeStyle = '#ffe9a8'; g.lineWidth = 1.5 / z; g.setLineDash([5, 4]); g.strokeRect(q.tx * T, q.ty * T, d.w * T, d.h * T); g.setLineDash([]); }
+      const s = this.sim, R = this.R, z = R.cam.z, b = this.building();
+      const stand = (type, x, y, al) => { const d = K.BUILDINGS[type]; R.up(g); g.globalAlpha = al; I.draw(g, I.sheet(type, ME), 0, I.x(x + d.w * T / 2, y + d.h * T / 2), I.y(x + d.w * T / 2, y + d.h * T / 2)); g.globalAlpha = 1; R.flat(g); };
+      if (b && b.rally) { g.setLineDash([6 / z, 5 / z]); g.lineWidth = 1.6 / z; g.strokeStyle = '#d9ffe0'; g.beginPath(); g.moveTo(b.x, b.y); g.lineTo(b.rally.x, b.rally.y); g.stroke(); g.setLineDash([]); R.up(g); const fx = I.x(b.rally.x, b.rally.y), fy = I.y(b.rally.x, b.rally.y); g.fillStyle = '#d9ffe0'; g.beginPath(); g.moveTo(fx, fy); g.lineTo(fx, fy - 26); g.lineTo(fx + 15, fy - 20); g.lineTo(fx + 1.8, fy - 13); g.fill(); R.flat(g); }
+      for (const q of this.plans) { const d = K.BUILDINGS[q.type]; stand(q.type, q.tx * T, q.ty * T, 0.45); g.strokeStyle = '#ffe9a8'; g.lineWidth = 1.5 / z; g.setLineDash([5, 4]); g.strokeRect(q.tx * T, q.ty * T, d.w * T, d.h * T); g.setLineDash([]); }
       const range = (x, y, r, c = 'rgba(255,226,160,.7)') => { g.strokeStyle = c; g.lineWidth = 1.8 / z; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); };
       if (b && b.def.role === 'turret') range(b.x, b.y, b.def.w1.range * T);
       const h = this.ghost; if (!h) return;
@@ -295,8 +298,8 @@
       if (d.w1) range(x + T / 2, y + T / 2, d.w1.range * T);
       if (d.onGas) for (const r of s.res) if (r.type === 'gas' && !r.ext) range(r.x, r.y, 44, '#ffe9a8');
       if (d.drop) for (const q of s.map.bases) if (s.canPlace(ME, h.type, q.tx, q.ty)) { g.strokeStyle = '#ffe9a8'; g.lineWidth = 2 / z; g.setLineDash([8, 6]); g.strokeRect(q.tx * T, q.ty * T, 4 * T, 3 * T); g.setLineDash([]); }
-      g.globalAlpha = 0.8; g.drawImage(K.sprite(h.type, ME), x, y, d.w * T, d.h * T); g.globalAlpha = 1;
       for (let i = 0; i < d.w; i++) for (let j = 0; j < d.h; j++) { g.fillStyle = h.ok ? 'rgba(90,230,120,.34)' : 'rgba(255,60,70,.5)'; g.fillRect(x + i * T + 1, y + j * T + 1, T - 2, T - 2); }
+      stand(h.type, x, y, h.ok ? 0.75 : 0.5);
     }
   };
 })(globalThis.K);

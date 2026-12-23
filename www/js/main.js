@@ -18,13 +18,13 @@
       this.sim = new K.Sim({ map: opt.map, seed: 1 + (Math.random() * 1e6 | 0), players: this.players() });
       this.ais = [new K.AI(this.sim, 0, 'hard'), new K.AI(this.sim, 1, 'hard')];
       for (let i = 0; i < 30 * 75; i++) { this.sim.step(); this.ais.forEach((a) => a.update()); this.sim.events.length = 0; }
-      R.load(this.sim); R.cam.z = 0.8; const b = this.sim.players[0].start; this.look = { x: b.x + 60, y: b.y }; screen('menu');
+      R.load(this.sim); R.cam.z = 1; const b = this.sim.players[0].start; this.look = { x: b.x, y: b.y }; screen('menu');
     },
     start() {
       this.demo = false; this.paused = false; this.acc = 0; this.over = false;
       this.sim = new K.Sim({ map: opt.map, seed: 1 + (Math.random() * 1e6 | 0), players: this.players() });
       this.ais = [new K.AI(this.sim, 1, opt.level)];
-      R.load(this.sim); R.cam.z = 0.85; screen('game'); R.resize(); ui.start(this.sim);
+      R.load(this.sim); R.cam.z = 1.15; screen('game'); R.resize(); ui.start(this.sim);
     },
     pause(on) { if (this.demo || this.over) return; this.paused = on; screen(on ? 'pause' : 'game'); ui.active = !on; ui.touch.clear(); },
     finish(win) {
@@ -46,7 +46,7 @@
       if (game.demo) { if (e.e === 'shot') game.action = { x: e.x, y: e.y, t: s.time }; continue; }
       ui.event(e);
       if (seen) {
-        const d = Math.hypot(e.x - c.x, e.y - c.y), v = Math.max(0, 1 - d / (span * 0.9)) * 0.7, pan = (e.x - c.x) / span;
+        const d = Math.hypot(e.x - c.x, e.y - c.y), v = Math.max(0, 1 - d / (span * 0.9)) * 0.7, pan = K.ISO.x(e.x - c.x, e.y - c.y) / span;
         if (e.e === 'shot') K.audio.play(e.fx, v, pan); else if (e.e === 'hit' && e.fx === 'siege') K.audio.play('boom', v, pan);
         else if (e.e === 'die') K.audio.play(e.bld && !e.living ? 'collapse' : e.bio || e.living ? 'squish' : 'boom', v, pan); else if (e.e === 'blink' || e.e === 'anchor') K.audio.play(e.e, v, pan);
       }
