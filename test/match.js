@@ -1,6 +1,6 @@
 // Plays the computer against itself. node test/match.js [map] [level0] [level1] [seed] [faction0] [faction1]
 const K = require('./load.js');
-const [map = 'cinder', l0 = 'normal', l1 = 'normal', seed = '1', f0 = 'vanguard', f1 = 'vanguard'] = process.argv.slice(2);
+const [map = 'ember', l0 = 'normal', l1 = 'normal', seed = '1', f0 = 'vanguard', f1 = 'vanguard'] = process.argv.slice(2);
 const sim = new K.Sim({ map, seed: +seed, players: [{ name: 'A', faction: f0 }, { name: 'B', faction: f1 }] });
 const ais = [new K.AI(sim, 0, l0), new K.AI(sim, 1, l1)];
 const t0 = Date.now(); let worst = 0;
