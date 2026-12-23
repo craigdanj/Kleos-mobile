@@ -22,7 +22,7 @@
         stats: { ore: 0, gas: 0, made: 0, lost: 0, killed: 0, built: 0, razed: 0 }, ...p,
       }));
       for (const b of this.map.bases) {
-        for (const r of b.ore) this.addRes('ore', r, 1500);
+        for (const r of b.ore) this.addRes('ore', r, b.rich ? 2400 : 1500).rich = b.rich;
         for (const r of b.gas) this.addRes('gas', r, 2800);
       }
       for (const p of this.players) {
@@ -525,8 +525,8 @@
         u.mineT -= DT;
         if (!gas) { this.turn(u, Math.atan2(r.y - u.y, r.x - u.x)); u.cutting = this.time; }
         if (u.mineT <= 0) {
-          const src = gas ? this.get(r.vent) : r, n = Math.min(gas ? 4 : 5, src.amount);
-          src.amount -= n; u.carry = { k: gas ? 'gas' : 'ore', n }; u.inside = false;
+          const src = gas ? this.get(r.vent) : r, n = Math.min(gas ? 4 : src.rich ? 8 : 5, src.amount);
+          src.amount -= n; u.carry = { k: gas ? 'gas' : 'ore', n, rich: src.rich }; u.inside = false;
           this.release(u); u.wpT = 0;
           if (!gas && src.amount <= 0) { this.ents.delete(src.id); this.res.splice(this.res.indexOf(src), 1); this.nav.block(src, -1); }
           if (gas && src.amount <= 0) this.say(u.owner, 'Gas vent exhausted', r.x, r.y, 'info');

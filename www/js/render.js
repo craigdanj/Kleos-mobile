@@ -167,13 +167,13 @@
         if (r.amount > 0) for (let i = 0; i < 4; i++) { const t = (now * 0.35 + i / 4) % 1; g.globalAlpha = 0.34 * (1 - t); g.fillStyle = '#ee9be0'; g.beginPath(); g.arc(r.x + Math.sin(i * 2 + now * 0.7) * 6 + t * 12, r.y - t * 34, 6 + t * 12, 0, TAU); g.fill(); }
         g.globalAlpha = 1; return;
       }
-      const n = f > 0.66 ? 6 : f > 0.33 ? 4 : 3;
+      const n = f > 0.66 ? 6 : f > 0.33 ? 4 : 3, [dark, mid, light] = r.rich ? ['#a8651a', '#ffc93d', '#fff6cf'] : ['#1c8f97', '#5fe0d8', '#d6fffa'];
       for (let i = 0; i < n; i++) {
         const x = r.x + (i - (n - 1) / 2) * (52 / n), y = r.y + (K.hash(i, 1, r.id) - 0.4) * 12, h = 15 + K.hash(i, 2, r.id) * 12, w = 6 + K.hash(i, 3, r.id) * 3, l = (K.hash(i, 4, r.id) - 0.5) * 10;
         g.fillStyle = 'rgba(20,12,18,.35)'; g.beginPath(); g.ellipse(x + 6, y + 7, w + 4, 5, 0.3, 0, TAU); g.fill();
-        g.fillStyle = '#1c8f97'; g.beginPath(); g.moveTo(x - w, y + 5); g.lineTo(x - w * 0.7 + l * 0.6, y - h * 0.6); g.lineTo(x + l, y - h); g.lineTo(x + w * 0.8 + l * 0.6, y - h * 0.5); g.lineTo(x + w, y + 5); g.closePath(); g.fill();
-        g.fillStyle = '#5fe0d8'; g.beginPath(); g.moveTo(x - w, y + 5); g.lineTo(x - w * 0.7 + l * 0.6, y - h * 0.6); g.lineTo(x + l, y - h); g.lineTo(x + 1, y + 6); g.closePath(); g.fill();
-        g.fillStyle = '#d6fffa'; g.beginPath(); g.moveTo(x - w * 0.7 + l * 0.6, y - h * 0.6); g.lineTo(x + l, y - h); g.lineTo(x + l * 0.6, y - h * 0.45); g.closePath(); g.fill();
+        g.fillStyle = dark; g.beginPath(); g.moveTo(x - w, y + 5); g.lineTo(x - w * 0.7 + l * 0.6, y - h * 0.6); g.lineTo(x + l, y - h); g.lineTo(x + w * 0.8 + l * 0.6, y - h * 0.5); g.lineTo(x + w, y + 5); g.closePath(); g.fill();
+        g.fillStyle = mid; g.beginPath(); g.moveTo(x - w, y + 5); g.lineTo(x - w * 0.7 + l * 0.6, y - h * 0.6); g.lineTo(x + l, y - h); g.lineTo(x + 1, y + 6); g.closePath(); g.fill();
+        g.fillStyle = light; g.beginPath(); g.moveTo(x - w * 0.7 + l * 0.6, y - h * 0.6); g.lineTo(x + l, y - h); g.lineTo(x + l * 0.6, y - h * 0.45); g.closePath(); g.fill();
       }
     }
     drawBld(g, e, now, sel, view) {
@@ -234,7 +234,7 @@
       this.spr(g, K.sprite(u.type, u.owner), x, y, u.dir + foot, K.SCALE);
       if (u.sh > 0 && s.time - u.lastHit < 0.25) { g.globalAlpha = 1 - (s.time - u.lastHit) / 0.25; g.strokeStyle = '#bff0ff'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, u.r + 4, 0, TAU); g.stroke(); g.globalAlpha = 1; }
       if (u.def.turret) { const r = s.time - (u.shotT || -9) < 0.12 ? 3 : 0; this.spr(g, K.sprite(u.type, u.owner, 'top'), x - Math.cos(u.aim) * r, y - Math.sin(u.aim) * r, u.aim, K.SCALE); }
-      if (u.carry) { const cx = x + Math.cos(u.dir) * 11, cy = y + Math.sin(u.dir) * 11; g.fillStyle = u.carry.k === 'ore' ? '#5fe0d8' : '#d66cc6'; g.strokeStyle = '#1b1b20'; g.lineWidth = 1; g.beginPath(); g.moveTo(cx - 4, cy); g.lineTo(cx, cy - 5); g.lineTo(cx + 4, cy); g.lineTo(cx, cy + 4); g.closePath(); g.fill(); g.stroke(); }
+      if (u.carry) { const cx = x + Math.cos(u.dir) * 11, cy = y + Math.sin(u.dir) * 11; g.fillStyle = u.carry.k === 'ore' ? (u.carry.rich ? '#ffc93d' : '#5fe0d8') : '#d66cc6'; g.strokeStyle = '#1b1b20'; g.lineWidth = 1; g.beginPath(); g.moveTo(cx - 4, cy); g.lineTo(cx, cy - 5); g.lineTo(cx + 4, cy); g.lineTo(cx, cy + 4); g.closePath(); g.fill(); g.stroke(); }
       if (u.cutting && s.time - u.cutting < 0.1 && Math.random() < 0.3) this.puff(x + Math.cos(u.dir) * 14, y + Math.sin(u.dir) * 14, 1, { c: ['#ffe2a0', '#fff'], v: 70, r: 1.2, life: 0.25, line: true });
       if (u.healT && s.time - u.healT < 0.1) { const t = s.get(u.healing); if (t) { g.strokeStyle = u.def.heal.shield ? 'rgba(143,227,255,.8)' : 'rgba(127,240,184,.75)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x + Math.cos(u.dir) * 9, y + Math.sin(u.dir) * 9); g.quadraticCurveTo((x + t.x) / 2 + Math.sin(now * 9) * 8, (y + t.y) / 2, t.x, t.y); g.stroke(); } }
     }
@@ -281,7 +281,7 @@
     drawMini(g, size, view, pings) {
       const s = this.sim, me = view.me, vis = view.reveal ? null : s.players[me].vis, k = size / W;
       g.imageSmoothingEnabled = true; g.drawImage(this.mini, 0, 0, size, size);
-      for (const r of s.res) { if (r.ext) continue; g.fillStyle = r.type === 'ore' ? '#7ff0e6' : '#e07fd0'; g.fillRect(r.tx * T * k, r.ty * T * k, r.w * T * k, Math.max(2, r.h * T * k)); }
+      for (const r of s.res) { if (r.ext) continue; g.fillStyle = r.type === 'ore' ? (r.rich ? '#ffcf4a' : '#7ff0e6') : '#e07fd0'; g.fillRect(r.tx * T * k, r.ty * T * k, r.w * T * k, Math.max(2, r.h * T * k)); }
       if (vis) g.drawImage(this.fogC, 0, 0, size, size);
       const bl = (e) => { g.fillStyle = K.TEAMS[e.owner].mini; g.fillRect(e.tx * T * k, e.ty * T * k, e.w * T * k, e.h * T * k); };
       if (vis) for (const gh of s.players[me].ghosts.values()) bl(gh);
