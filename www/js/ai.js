@@ -25,7 +25,10 @@
       if (!this.siteList) {
         const s = this.p.start, f = this.sim.nav.field({ tx: s.tx, ty: s.ty, w: 4, h: 3 });
         const d = (b) => (b === s ? 0 : f[(b.ty + 1) * N + b.tx + 1]);
-        this.siteList = this.sim.map.bases.slice().sort((a, b) => d(a) - d(b));
+        const l = this.sim.map.bases.slice().sort((a, b) => d(a) - d(b)), i = l.findIndex((b) => b.rich);
+        // Golden fields lie out in the open, so take an ordinary base first.
+        if (i === 1) l.splice(2, 0, ...l.splice(1, 1));
+        this.siteList = l;
       }
       return this.siteList;
     }
