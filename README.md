@@ -27,5 +27,6 @@ To play in a browser instead, open `www/index.html` in a window that is wider th
 - `www/js/sim.js`, `nav.js`, `map.js`, `ai.js`: the match itself, which runs without a screen.
 - `www/js/ui.js`, `main.js`: touch controls, menus and the game loop.
 - `www/js/render.js`, `art*.js`, `audio.js`: drawing and sound, all made in code.
+- `www/js/iso.js`: the isometric view, and a small 3D kit that turns models into sprites facing 16 directions. `iso-vanguard.js` holds the models made so far (Trooper, Bastion, Command Core, Barracks). Anything without a model shows its old top-down drawing, raised up. `ground.js` paints the ground and the cliffs.
 - `android/`: the app around the page.
 - `node test/rules.js` checks the rules. `node test/balance.js` plays the races against each other, and `node test/show.js` prints the maps as text.
