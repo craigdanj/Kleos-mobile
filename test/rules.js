@@ -1,0 +1,93 @@
+// Checks the rules without a screen. node test/rules.js
+const assert = require('assert'), K = require('./load.js'), T = K.TILE;
+const make = (map = 'cinder', f0, f1) => { const s = new K.Sim({ map, seed: 5, players: [{ faction: f0 || 'vanguard' }, { faction: f1 || 'vanguard' }] }); s.players[0].seen.fill(1); return s; };
+const run = (s, sec) => { for (let i = 0; i < sec * 30; i++) { s.step(); s.events.length = 0; } };
+const tests = {
+  'both maps are fair and every base can be reached'() {
+    for (const id in K.MAPS) {
+      const m = K.makeMap(id), n = new K.Nav(m.wall), N = K.N;
+      for (let i = 0; i < N * N; i++) assert.equal(m.wall[i], m.wall[N * N - 1 - i]);
+      const a = new Set(m.bases.map((b) => n.area(b.tx, b.ty))); assert.equal(a.size, 1, id); assert(!a.has(0));
+      for (const p of [0, 1]) { const s = make(id); s.players[p].seen.fill(1); for (const b of m.bases) if (!b.main) assert(s.canPlace(p, 'core', b.tx, b.ty), id + ' base site ' + b.tx + ',' + b.ty); }
+    }
+  },
+  'main walls have only the intended entrances'() {
+    // Walk along the middle of each wall and count the separate openings.
+    const open = (id, cx, cy, r, from, to) => { const w = K.makeMap(id).wall; let n = 0, was = false; for (let a = from; a <= to; a += 0.5) { const x = Math.round(cx + Math.cos(a * Math.PI / 180) * r), y = Math.round(cy + Math.sin(a * Math.PI / 180) * r); if (x < 0 || y < 0 || x >= K.N || y >= K.N) continue; const o = !w[y * K.N + x]; if (o && !was) n++; was = o; } return n; };
+    assert.equal(open('cinder', 0, 95, 34, -89, -1), 1); assert.equal(open('rime', 0, 48, 27, -89, 89), 2);
+    // Resources must not sit inside rock.
+    for (const id in K.MAPS) { const m = K.makeMap(id); for (const b of m.bases) for (const r of [...b.ore, ...b.gas]) for (let y = r.ty; y < r.ty + r.h; y++) for (let x = r.tx; x < r.tx + r.w; x++) assert(!m.wall[y * K.N + x], `${id} resource in rock at ${x},${y}`); }
+  },
+  'a group walks across the map and arrives'() {
+    for (const id in K.MAPS) {
+      const s = make(id), a = s.players[0].start, b = s.map.bases.find((q) => q.side === 1 && !q.main), ids = [];
+      for (let i = 0; i < 24; i++) ids.push(s.addUnit(0, i % 5 ? 'trooper' : 'bastion', a.x + 100 + (i % 6) * 20, a.y + 80 + (i / 6 | 0) * 20).id);
+      s.cmd(0, { c: 'move', ids, x: b.x, y: b.y }); run(s, 75);
+      for (const i of ids) { const u = s.get(i); assert(Math.hypot(u.x - b.x, u.y - b.y) < 200, `${id}: ${u.type} stopped ${Math.hypot(u.x - b.x, u.y - b.y) | 0}px away`); assert.equal(u.orders.length, 0); }
+    }
+  },
+  'mining pays steadily'() { const s = make(); run(s, 60); const o = s.players[0].stats.ore; assert(o > 350 && o < 700, 'ore ' + o); },
+  'cancelling refunds in full from a queue and 75% for a building'() {
+    const s = make(), p = s.players[0], c = s.blds[0]; p.ore = 500;
+    s.cmd(0, { c: 'train', ids: [c.id], type: 'rigger' }); assert.equal(p.ore, 450); s.cmd(0, { c: 'cancel', ids: [c.id] }); assert.equal(p.ore, 500);
+    const b = s.addBld(0, 'barracks', c.tx + 8, c.ty, false); s.cmd(0, { c: 'cancel', ids: [b.id] }); assert.equal(p.ore, 612.5); assert(s.nav.free(c.tx + 8, c.ty));
+  },
+  'supply blocks training'() {
+    const s = make(), p = s.players[0], c = s.blds[0]; p.ore = 9999;
+    for (let i = 0; i < 5; i++) s.cmd(0, { c: 'train', ids: [c.id], type: 'rigger' }); run(s, 70);
+    assert.equal(p.supply, 12); assert.equal(c.queue.length, 1);
+  },
+  'requirements are enforced'() { const s = make(), p = s.players[0]; p.ore = p.gas = 999; const w = s.units.find((u) => u.owner === 0), c = s.blds[0]; s.cmd(0, { c: 'build', ids: [w.id], type: 'factory', tx: c.tx + 7, ty: c.ty }); assert(!w.orders.some((o) => o.t === 'build')); },
+  'you cannot command enemy units'() { const s = make(), u = s.units.find((q) => q.owner === 1), o = JSON.stringify(u.orders); s.cmd(0, { c: 'stop', ids: [u.id] }); assert.equal(JSON.stringify(u.orders), o); },
+  'an anchored Bastion outranges a turret, and Breakers cannot hit aircraft'() {
+    const s = make(), t = s.addBld(1, 'turret', 40, 60, true), u = s.addUnit(0, 'bastion', 40.5 * T, 71 * T), spot = s.addUnit(0, 'kestrel', 40.5 * T, 69 * T);
+    s.cmd(0, { c: 'hold', ids: [spot.id] }); s.cmd(0, { c: 'siege', ids: [u.id] }); run(s, 30); assert(t.dead); assert.equal(u.hp, u.max);
+    assert(!s.canHit(K.UNITS.breaker.w, spot));
+  },
+  'fog hides units, and buildings stay remembered'() {
+    const s = make(), c = s.blds.find((b) => b.owner === 1); assert(!s.canSee(0, c));
+    const u = s.addUnit(0, 'kestrel', c.x, c.y); s.updVision(); assert(s.canSee(0, c)); s.kill(u); s.updVision(); assert(!s.canSee(0, c)); assert(s.players[0].ghosts.has(c.id));
+  },
+  'a side that cannot rebuild has its buildings revealed'() {
+    const s = make(), d = s.addBld(1, 'depot', 80, 40, true); s.updVision(); assert(!s.players[0].ghosts.has(d.id));
+    for (const e of [...s.units, ...s.blds]) if (e.owner === 1 && e !== d) s.kill(e); s.updVision(); assert(s.players[0].ghosts.has(d.id));
+  },
+  'every faction fills every role, and hotkeys never clash'() {
+    const uniq = (l, what) => assert.equal(new Set(l).size, l.length, what + ' ' + l);
+    for (const f of Object.values(K.FACTIONS)) {
+      for (const r of K.ROLES) assert(K.BUILDINGS[f.b[r]], f.id + ' ' + r);
+      uniq(K.ROLES.map((r) => K.BUILDINGS[f.b[r]].key), f.id + ' buildings');
+      for (const r of K.ROLES) { const d = K.BUILDINGS[f.b[r]]; if (d.trains) uniq(d.trains.map((t) => K.UNITS[t].key), d.id); if (d.research) uniq(d.research.map((t) => K.UPGRADES[t].key), d.id); if (d.req) assert.equal(K.BUILDINGS[d.req].faction, f.id); }
+    }
+  },
+  'a Tender becomes its building, which must stand on bloom'() {
+    const s = make('cinder', 'mycel'), p = s.players[0], c = s.blds[0], w = s.units.find((u) => u.owner === 0), spot = () => { for (let r = 3; r < 11; r++) for (let a = 0; a < 6.3; a += 0.2) { const x = Math.round(c.tx + Math.cos(a) * r), y = Math.round(c.ty + Math.sin(a) * r); if (s.canPlace(0, 'den', x, y)) return { x, y }; } };
+    p.ore = 9999; const at = spot(); assert(at); assert(!s.canPlace(0, 'den', 48, 48));
+    s.cmd(0, { c: 'build', ids: [w.id], type: 'den', tx: at.x, ty: at.y }); run(s, 15); assert(!s.get(w.id)); const d = s.blds.find((b) => b.type === 'den'); assert(d && !d.done); run(s, 40); assert(d.done);
+    const n = s.units.length; s.cmd(0, { c: 'train', ids: [d.id], type: 'nipper' }); run(s, 16); assert.equal(s.units.length, n + 2);
+  },
+  'cancelling a growing building gives the Tender back'() { const s = make('cinder', 'mycel'), b = s.addBld(0, 'den', s.blds[0].tx + 8, s.blds[0].ty, false), n = s.units.length; s.cmd(0, { c: 'cancel', ids: [b.id] }); assert.equal(s.units.length, n + 1); assert(s.units.at(-1).def.worker); },
+  'bloom dies back with its source, and the swarm heals'() {
+    const s = make('cinder', 'mycel'), b = s.addBld(0, 'pod', 48, 48, true); assert(s.players[0].bloom[48 * K.N + 48]); s.kill(b); assert(!s.players[0].bloom[48 * K.N + 48]);
+    const u = s.addUnit(0, 'mauler', 66 * T, 6 * T); u.hp = 100; run(s, 10); assert(u.hp > 130);
+  },
+  'Lumen buildings finish alone and stop without power'() {
+    const s = make('cinder', 'lumen'), p = s.players[0]; p.ore = 9999; const q = s.addBld(0, 'beacon', 48, 48, true), h = s.addBld(0, 'hall', 51, 48, false); run(s, 40); assert(h.done && h.powered); assert(!s.canPlace(0, 'hall', 48, 20));
+    s.cmd(0, { c: 'train', ids: [h.id], type: 'sentinel' }); s.kill(q); assert(!h.powered); run(s, 30); assert.equal(h.queue.length, 1); s.addBld(0, 'beacon', 48, 48, true); run(s, 30); assert.equal(h.queue.length, 0);
+  },
+  'shields take the hit first and recharge, hull does not'() {
+    const s = make('cinder', 'lumen'), u = s.addUnit(0, 'sentinel', 66 * T, 6 * T); s.hurt(u, u.sh + 21, 1); assert.equal(u.sh, 0); assert.equal(u.hp, u.max - 20); run(s, 30); assert.equal(u.sh, u.shMax); assert.equal(u.hp, u.max - 20);
+  },
+  'Lancers blink only once learned, and never out of sight'() {
+    const s = make('cinder', 'lumen'), u = s.addUnit(0, 'lancer', 66 * T, 6 * T), x = u.x; s.updVision();
+    s.cmd(0, { c: 'blink', ids: [u.id], x: x + 500, y: u.y }); assert.equal(u.x, x);
+    s.players[0].up.phase = 1; s.cmd(0, { c: 'blink', ids: [u.id], x: x + 500, y: u.y }); assert(u.x > x && u.x - x <= 6 * T + 1); const x2 = u.x; s.cmd(0, { c: 'blink', ids: [u.id], x, y: u.y }); assert.equal(u.x, x2);
+  },
+  'a Popper takes a crowd with it'() {
+    const s = make('cinder', 'mycel'), p = s.addUnit(0, 'popper', 66 * T, 6 * T), l = []; for (let i = 0; i < 4; i++) l.push(s.addUnit(1, 'trooper', 66 * T + 60 + i * 12, 6 * T)); for (const u of l) s.cmd(1, { c: 'hold', ids: [u.id] }); p.hp = p.max = 9999; s.updVision(); s.cmd(0, { c: 'attack', ids: [p.id], id: l[0].id }); run(s, 3); assert(p.dead); assert(l.every((u) => u.hp < u.max));
+  },
+  'losing every building ends the match'() { const s = make(); s.kill(s.blds.find((b) => b.owner === 1), 0); run(s, 0.1); assert.equal(s.winner, 0); },
+};
+let bad = 0;
+for (const [n, f] of Object.entries(tests)) try { f(); console.log('ok   ' + n); } catch (e) { bad++; console.log('FAIL ' + n + '\n     ' + e.message.split('\n')[0]); }
+process.exit(bad ? 1 : 0);
