@@ -1,8 +1,20 @@
 // Paints a map for the isometric view: flat ground seen from above, plus rock as separate raised pieces
 // (one per rock tile) that can be drawn in front of whatever stands behind them.
 (function (K) {
-  const T = K.TILE, N = K.N, P = 16, W = N * P, I = K.ISO, L = I.LIGHT, HI = 34, R = 1; // P: ground pixels per tile, HI: tallest rock, R: rock pixels per unit
+  const T = K.TILE, N = K.N, P = 16, W = N * P, I = K.ISO, L = I.LIGHT, HI = 34, R = 1.6; // P: ground pixels per tile, HI: tallest rock, R: rock pixels per unit
   let last = null;
+  // A repeating close-up of the soil, laid over the painted ground: grit, pebbles, cracks and tufts at two pixels per unit.
+  function soil(def) {
+    const n = 512, c = K.canvas(n, n), g = c.getContext('2d'), s = def.seed, im = g.createImageData(n, n), p = im.data, dot = (i, k) => K.hash(i, k, s + 20);
+    const nz = (x, y, f, o) => { const m = n / f, X = x / f, Y = y / f, i = Math.floor(X), j = Math.floor(Y); let u = X - i, v = Y - j; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); const h = (a, b) => K.hash(a % m, b % m, s + o); return (h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v; };
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const v = (nz(x, y, 32, 1) - 0.5) * 0.3 + (nz(x, y, 8, 2) - 0.5) * 0.3 + (K.hash(x, y, s + 3) - 0.5) * 0.22, i = (y * n + x) * 4, l = v > 0 ? 1 : 0; p[i] = l ? 255 : 26; p[i + 1] = l ? 240 : 14; p[i + 2] = l ? 214 : 24; p[i + 3] = Math.min(90, Math.abs(v) * 255); }
+    g.putImageData(im, 0, 0); g.lineCap = 'round';
+    const wrap = (x, y, r, f) => { for (const a of [-n, 0, n]) for (const b of [-n, 0, n]) if (x + a > -r && x + a < n + r && y + b > -r && y + b < n + r) f(x + a, y + b); };
+    for (let i = 0; i < 16; i++) { const pts = [[0, 0]]; let a = dot(i, 3) * 6.3; for (let k = 0; k < 7; k++) { a += (dot(i, k + 9) - 0.5) * 1.7; const q = pts[k]; pts.push([q[0] + Math.cos(a) * 11, q[1] + Math.sin(a) * 11]); } wrap(dot(i, 1) * n, dot(i, 2) * n, 80, (x, y) => { for (const [o, st] of [[1.2, 'rgba(255,240,215,.16)'], [0, 'rgba(26,14,22,.34)']]) { g.strokeStyle = st; g.lineWidth = 1.5; g.beginPath(); pts.forEach(([u, v], k) => g.lineTo(x + u + o, y + v + o * (k % 2))); g.stroke(); } }); }
+    const tone = (k) => `rgb(${def.top.map((v, i) => (v * k + def.ground[1][i] * (1 - k)) | 0)})`;
+    for (let i = 0; i < 210; i++) { const r = 1 + dot(i, 5) ** 3 * 6; wrap(dot(i, 6) * n, dot(i, 7) * n, 12, (x, y) => { g.fillStyle = 'rgba(24,12,22,.4)'; g.beginPath(); g.ellipse(x + r * 0.5, y - r * 0.2, r * 1.1, r * 0.9, 0, 0, 7); g.fill(); g.fillStyle = `rgb(${def.rock.map((v) => v * 1.25 | 0)})`; g.beginPath(); g.ellipse(x, y, r, r * 0.85, i, 0, 7); g.fill(); g.fillStyle = tone(0.4 + dot(i, 8) * 0.6); g.beginPath(); g.ellipse(x - r * 0.18, y + r * 0.14, r * 0.68, r * 0.55, i, 0, 7); g.fill(); }); }
+    return c;
+  }
 
   K.paintGround = function (map) {
     if (last && last.id === map.id) return last;
@@ -55,17 +67,19 @@
       if (w.x + far < 0 || w.y + far < 0 || w.x >= N * T || w.y >= N * T) continue;
       const ta = clamp((w.x + far / 2) / T | 0, 0, N - 1), tb = clamp((w.y + far / 2) / T | 0, 0, N - 1); if (!near[tb * N + ta]) continue;
       for (let h = HI; h > 0.8; h -= STEP) {
-        const x = w.x + h * I.LIFT, y = w.y + h * I.LIFT; if (hAt(x, y) < h) continue;
+        let x = w.x + h * I.LIFT, y = w.y + h * I.LIFT; if (hAt(x, y) < h) continue;
+        if (h < HI) { let a = h, b = h + STEP; for (let k = 0; k < 3; k++) { const c = (a + b) / 2; if (hAt(w.x + c * I.LIFT, w.y + c * I.LIFT) < c) b = c; else a = c; } h = a; x = w.x + h * I.LIFT; y = w.y + h * I.LIFT; }
         const o = owner(x, y); if (o < 0) break;
         const dx = (hAt(x + 2.5, y) - hAt(x - 2.5, y)) / 5, dy = (hAt(x, y + 2.5) - hAt(x, y - 2.5)) / 5, l = Math.hypot(dx, dy, 1), flat = 1 / l;
-        const gr = K.hash(x | 0, y | 0, s) - 0.5, band = K.noise(x / 60 + y / 60, h / 3.2, s + 5) - 0.5, a = clamp((flat - 0.55) * 3, 0, 1), lit = (0.46 + 0.68 * Math.max(0, (-dx * L[0] - dy * L[1] + L[2]) / l)) * (0.72 + 0.28 * Math.min(1, h / 12));
-        const b = big(clamp(x / 2 | 0, 0, W - 1), clamp(y / 2 | 0, 0, W - 1)), v = [0, 1, 2].map((k) => clamp(((rock[k] * (1.12 + band * 0.5)) * (1 - a) + (top[k] * (0.86 + b * 0.4)) * a + gr * 11) * lit, 0, 255) | 0);
+        const gr = K.hash(x * 1.5 | 0, y * 1.5 + h * 1.5 | 0, s) - 0.5, wob = K.noise(x / 14, y / 14, s + 6), layer = h / 4.6 + wob * 1.4, lf = layer - Math.floor(layer), side = K.noise((x - y) / 5, h / 9, s + 7),
+          band = (K.noise(x / 60 + y / 60, h / 3.2, s + 5) - 0.5) * 0.8 + (K.hash(Math.floor(layer), 3, s) - 0.5) * 0.34 + (lf < 0.16 ? -0.5 : lf > 0.84 ? 0.24 : 0) + (Math.abs(side - 0.5) < 0.035 ? -0.5 : 0), a = clamp((flat - 0.55) * 3, 0, 1), lip = flat > 0.5 && flat < 0.82 ? 0.16 : 0, lit = (0.46 + 0.68 * Math.max(0, (-dx * L[0] - dy * L[1] + L[2]) / l)) * (0.72 + 0.28 * Math.min(1, h / 12)) + lip;
+        const b = big(clamp(x / 2 | 0, 0, W - 1), clamp(y / 2 | 0, 0, W - 1)), v = [0, 1, 2].map((k) => clamp(((rock[k] * (1.12 + band * 0.5)) * (1 - a) + (top[k] * (0.82 + b * 0.4 + (K.noise(x / 5, y / 5, s + 8) - 0.5) * 0.2 + (K.noise(x / 1.6, y / 1.6, s + 9) - 0.5) * 0.24)) * a + gr * 11) * lit, 0, 255) | 0);
         const i = Y * pw + X; own[i] = o; col[i] = (255 << 24 | v[2] << 16 | v[1] << 8 | v[0]) >>> 0;
         const q = box.get(o); if (!q) box.set(o, [X, Y, X, Y]); else { if (X < q[0]) q[0] = X; if (X > q[2]) q[2] = X; if (Y > q[3]) q[3] = Y; } break;
       }
     }
     // Pack the pieces, each one pixel larger than its share so no gaps show between them.
-    const list = [...box].map(([t, [a, b, d, e]]) => ({ t, a: Math.max(0, a - 1), b: Math.max(0, b - 1), w: d - a + 3, h: e - b + 3 })).sort((p, q) => q.h - p.h), AW = 1024; let ax = 0, ay = 0, row = 0;
+    const list = [...box].map(([t, [a, b, d, e]]) => ({ t, a: Math.max(0, a - 1), b: Math.max(0, b - 1), w: d - a + 3, h: e - b + 3 })).sort((p, q) => q.h - p.h), AW = 2048; let ax = 0, ay = 0, row = 0;
     for (const p of list) { if (ax + p.w > AW) { ax = 0; ay += row + 1; row = 0; } p.sx = ax; p.sy = ay; ax += p.w + 1; row = Math.max(row, p.h); }
     const atlas = K.canvas(AW, Math.max(1, ay + row)), q = atlas.getContext('2d'), ai = q.createImageData(AW, atlas.height), out = new Uint32Array(ai.data.buffer), rocks = new Map();
     for (const p of list) {
@@ -76,6 +90,6 @@
       rocks.set(p.t, { sx: p.sx, sy: p.sy, w: p.w, h: p.h, X: x0 + p.a / R, Y: y0 + p.b / R, key: ((p.t % N) + (p.t / N | 0) + 1) * T });
     }
     q.putImageData(ai, 0, 0);
-    return last = { id: map.id, ground: c, atlas, rocks, R };
+    return last = { id: map.id, ground: c, soil: soil(def), props: K.scatter(map), atlas, rocks, R };
   };
 })(globalThis.K);
