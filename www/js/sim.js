@@ -17,7 +17,7 @@
       this.ents = new Map(); this.units = []; this.blds = []; this.res = []; this.shots = [];
       this.events = []; this.winner = null;
       this.players = players.map((p, id) => ({
-        id, ore: 100, gas: 0, supply: 0, cap: 0, income: 1, faction: 'vanguard', up: Object.fromEntries(Object.keys(K.UPGRADES).map((k) => [k, 0])),
+        id, ore: K.START_ORE, gas: 0, supply: 0, cap: 0, income: 1, faction: 'vanguard', up: Object.fromEntries(Object.keys(K.UPGRADES).map((k) => [k, 0])),
         vis: new Uint8Array(N * N), seen: new Uint8Array(N * N), ghosts: new Map(), alive: true,
         stats: { ore: 0, gas: 0, made: 0, lost: 0, killed: 0, built: 0, razed: 0 }, ...p,
       }));
@@ -82,6 +82,7 @@
         if (!this.nav.freeAt(p.x, p.y)) p = this.nav.nearestFree(p.x, p.y);
       }
       const u = this.addUnit(b.owner, type, p.x, p.y);
+      u.squad = b.squad || 0; // which of the player's squads it joins
       if (initial) { const m = this.nearRes(u, 'ore', b.x, b.y); if (m) u.orders = [{ t: 'gather', id: m.id }]; return u; }
       this.players[b.owner].stats.made++;
       if (b.rally) {
