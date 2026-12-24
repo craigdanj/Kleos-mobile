@@ -10,14 +10,15 @@
   K.rectDist = rectDist;
 
   K.Sim = class {
-    constructor({ map, players, seed = 1 }) {
+    constructor({ map, players, seed = 1, mode = 'full' }) {
+      this.mode = typeof mode === 'string' ? K.MODES[mode] : mode; this.haste = this.mode.speed || 1; this.how = ''; // how: what ended the match
       this.map = K.makeMap(map);
       this.nav = new K.Nav(this.map.wall);
       this.tick = 0; this.time = 0; this.nextId = 1; this.seed = seed;
       this.ents = new Map(); this.units = []; this.blds = []; this.res = []; this.shots = [];
       this.events = []; this.winner = null;
       this.players = players.map((p, id) => ({
-        id, ore: K.START_ORE, gas: 0, supply: 0, cap: 0, income: 1, faction: 'vanguard', up: Object.fromEntries(Object.keys(K.UPGRADES).map((k) => [k, 0])),
+        id, ore: this.mode.ore || K.START_ORE, gas: this.mode.gas || 0, supply: 0, cap: 0, income: 1, faction: 'vanguard', up: Object.fromEntries(Object.keys(K.UPGRADES).map((k) => [k, 0])),
         vis: new Uint8Array(N * N), seen: new Uint8Array(N * N), ghosts: new Map(), alive: true,
         stats: { ore: 0, gas: 0, made: 0, lost: 0, killed: 0, built: 0, razed: 0 }, ...p,
       }));
@@ -28,11 +29,35 @@
       for (const p of this.players) {
         const b = this.map.bases.find((q) => q.main && q.side === p.id);
         p.start = b; p.f = K.FACTIONS[p.faction]; if (p.f.bloom) p.bloom = new Uint8Array(N * N);
+        if (this.mode.waves && p.id) continue; // the attackers have no base
         const core = this.addBld(p.id, p.f.b.core, b.tx, b.ty, true);
-        for (let i = 0; i < 8; i++) this.spawn(core, p.f.worker, true);
+        p.core = core.id;
+        for (let i = 0; i < (this.mode.workers || 8); i++) this.spawn(core, p.f.worker, true);
       }
       this.updSupply(); this.updVision();
+      if (this.mode.base) for (const p of this.players) if (p.core) this.settle(p);
     }
+    // Some modes open with a few buildings and soldiers already there.
+    settle(p) {
+      const c = this.get(p.core), front = Math.atan2(N * T / 2 - c.y, N * T / 2 - c.x);
+      for (const role of this.mode.base) { const at = this.spot(p.id, p.f.b[role], c, front); if (at) this.addBld(p.id, p.f.b[role], at.tx, at.ty, true); this.updVision(); }
+      const g = this.nav.nearestFree(c.x + Math.cos(front) * 190, c.y + Math.sin(front) * 190);
+      this.mode.army[p.faction].forEach((t, i) => { const q = this.nav.nearestFree(g.x + (i % 3 - 1) * 30, g.y + (i / 3 | 0) * 30); this.addUnit(p.id, t, q.x, q.y); });
+      this.updSupply(); this.updVision();
+    }
+    // The nearest good place round a core, trying the side facing the front first so that both sides get the same.
+    spot(pid, type, c, front) {
+      const d = K.BUILDINGS[type], ore = this.res.filter((r) => hyp(r.x - c.x, r.y - c.y) < 500);
+      if (d.onGas) return ore.filter((r) => r.type === 'gas' && this.canPlace(pid, type, r.tx, r.ty)).sort((a, b) => hyp(a.x - c.x, a.y - c.y) - hyp(b.x - c.x, b.y - c.y))[0];
+      for (let r = 5; r < 13; r += 0.5) for (let k = 0; k < 24; k++) {
+        const a = front + Math.ceil(k / 2) * (k % 2 ? 1 : -1) * Math.PI / 12, x = c.x + Math.cos(a) * r * T, y = c.y + Math.sin(a) * r * T, tx = Math.round(x / T - d.w / 2), ty = Math.round(y / T - d.h / 2);
+        if (!this.canPlace(pid, type, tx, ty) || ore.some((q) => hyp(q.x - x, q.y - y) < 125 + d.w * 12 || hyp((q.x + c.x) / 2 - x, (q.y + c.y) / 2 - y) < 80 + d.w * 8)) continue;
+        let lane = true; for (let j = ty - 1; j <= ty + d.h; j++) for (let i = tx - 1; i <= tx + d.w; i++) if (!this.nav.free(i, j)) lane = false;
+        if (lane) return { tx, ty };
+      }
+      return null;
+    }
+    end(winner, how) { this.winner = winner; this.how = how; this.ev('over', { winner }); }
     rnd() { this.seed = (this.seed * 1664525 + 1013904223) >>> 0; return this.seed / 4294967296; }
     get(id) { return this.ents.get(id); }
     ev(e, d) { this.events.push({ e, ...d }); }
@@ -100,17 +125,35 @@
       this.ents.delete(e.id); e.dead = true; e.hp = 0;
       const p = this.players[e.owner];
       if (e.kind === 'unit') {
-        this.units.splice(this.units.indexOf(e), 1); p.stats.lost++;
+        this.units.splice(this.units.indexOf(e), 1); if (!e.def.life) p.stats.lost++;
       } else {
         this.blds.splice(this.blds.indexOf(e), 1); this.nav.block(e, -1);
         if (e.def.bloom || e.def.power) this.updGround();
         if (e.vent) { const v = this.get(e.vent); if (v) v.ext = 0; }
         for (const u of this.units) if (u.inside === e.id) { u.inside = false; const q = this.nav.nearestFree(u.x, u.y); u.x = q.x; u.y = q.y; }
       }
-      if (by !== undefined && by !== e.owner && by >= 0) {
+      if (by !== undefined && by !== e.owner && by >= 0 && !e.def.life) {
         this.players[by].stats[e.kind === 'unit' ? 'killed' : 'razed']++;
+        if (e.type === 'hauler' && this.trucks) { this.trucks.hit++; this.say(0, `Truck destroyed. ${this.trucks.hit} of ${this.mode.goal.trucks}`, e.x, e.y, 'info'); }
       }
       this.ev('die', { type: e.type, bld: e.kind === 'bld', x: e.x, y: e.y, r: e.r, w: e.w, h: e.h, owner: e.owner, air: !!e.def.air, bio: e.def.tags.includes('bio'), living: !!K.FACTIONS[e.def.faction].living });
+    }
+    // Take a unit off the map without anyone having destroyed it.
+    remove(u) { this.ents.delete(u.id); u.dead = true; this.units.splice(this.units.indexOf(u), 1); }
+    // Whether a mission lets the player have this building or unit.
+    offers(pid, id) {
+      const m = this.mode, d = K.UNITS[id] || K.BUILDINGS[id]; if (pid || !m.roles) return true;
+      return d.bld ? m.roles.includes(d.role) : !d.req || m.roles.includes(K.BUILDINGS[d.req].role);
+    }
+    // Has the player reached the goal of a mission, or failed it?
+    judge() {
+      const m = this.mode, g = m.goal, foe = this.players[1], k = this.trucks;
+      if (m.waves && !this.blds.some((b) => !b.owner && b.def.drop)) return this.end(1, 'core');
+      if (g) {
+        if (g.waves ? this.wave && this.wave.beaten >= g.waves : g.hold ? this.time >= g.hold : g.ore ? this.players[0].stats.ore >= g.ore : g.trucks ? k && k.hit >= g.trucks : !this.ents.has(foe.core)) return this.end(0, 'goal');
+        if (g.trucks && k && k.of - k.away < g.trucks) return this.end(1, 'trucks');
+      }
+      if (m.limit && this.time >= m.limit) this.end(1, 'time');
     }
     // Work out where bloom has spread and which buildings have power.
     updGround() {
@@ -139,6 +182,7 @@
     }
     canPlace(pid, type, tx, ty) {
       const d = K.BUILDINGS[type], seen = this.players[pid].seen;
+      if (!this.offers(pid, type)) return false;
       if (!this.siteOk(pid, d, tx, ty)) return false;
       if (tx < 0 || ty < 0 || tx + d.w > N || ty + d.h > N) return false;
       if (d.onGas) return this.res.some((r) => r.type === 'gas' && r.tx === tx && r.ty === ty && !r.ext && seen[ty * N + tx]);
@@ -258,7 +302,7 @@
           // With several buildings selected, use the one with the shortest queue.
           const d = K.UNITS[c.type];
           const t = sel.filter((e) => e.kind === 'bld' && e.done && e.def.trains && e.def.trains.includes(c.type)).sort((p, q) => p.queue.length - q.queue.length)[0];
-          if (!t) break;
+          if (!t || !this.offers(pid, c.type)) break;
           if (d.req && !this.has(pid, d.req)) { this.say(pid, 'Requires: ' + K.BUILDINGS[d.req].name); break; }
           if (t.queue.length >= 5) { this.say(pid, 'Queue is full'); break; }
           const cost = this.cost(pid, 'unit', c.type);
@@ -333,7 +377,7 @@
 
     // ---- moving ----
     frenzy(u) { return u.def.frenzy && this.players[u.owner].up.frenzy; }
-    speed(u) { return u.def.speed * (u.stim > 0 ? 1.5 : 1) * (this.frenzy(u) ? 1.1 : 1) * (u.onBloom && !u.def.air && !u.def.worker ? 1.2 : 1); }
+    speed(u) { return u.def.speed * (u.stim > 0 ? 1.5 : 1) * (this.frenzy(u) ? 1.1 : 1) * (u.onBloom && !u.def.air && !u.def.worker ? 1.2 : 1) * (u.slowT > 0 ? 0.5 : 1); }
     turn(u, a, rate = 12) {
       let d = a - u.dir; d = Math.atan2(Math.sin(d), Math.cos(d));
       u.dir += Math.max(-rate * DT, Math.min(rate * DT, d));
@@ -410,7 +454,14 @@
       this.ev('shot', { fx: w.fx, x: from.x, y: from.y, tx: t.x, ty: t.y, a, airF: !!e.def.air, airT: !!t.def.air, owner: e.owner, tr: t.r });
       if (w.suicide) { this.blast(e.x, e.y, w, e.owner, e.id); this.kill(e); return; }
       if (w.proj) this.shots.push({ x: from.x, y: from.y, px: from.x, py: from.y, tx: t.x, ty: t.y, target: t.id, v: w.proj, dmg, w, src: e.id, owner: e.owner, base: w.dmg });
-      else { this.hurt(t, dmg, e.owner, e.id); if (w.chain) this.chain(t, dmg, w, e.owner, e.id); }
+      else if (w.splash) this.blast(t.x, t.y, w, e.owner, e.id);
+      else { this.strike(t, dmg, w, e.owner, e.id); if (w.chain) this.chain(t, dmg, w, e.owner, e.id); }
+    }
+    // A hit from weapon w: the damage and whatever else it does.
+    strike(t, dmg, w, owner, src) {
+      this.hurt(t, dmg, owner, src);
+      if (w.slow && t.kind === 'unit') t.slowT = Math.max(t.slowT || 0, w.slow);
+      const s = w.leech && this.get(src); if (s) s.sh = Math.min(s.shMax, s.sh + dmg * w.leech);
     }
     // Jump on to more enemies near the first, a little weaker each time.
     chain(t, dmg, w, owner, src) {
@@ -431,7 +482,7 @@
         if (e.owner === owner || e.def.air || e.inside) continue;
         const g = e.kind === 'unit' ? hyp(e.x - x, e.y - y) - e.r : rectDist(e, x, y);
         if (g > w.splash) continue;
-        this.hurt(e, (w.dmg + (e.def.tags.includes(w.vs) ? w.bonus : 0)) * mult * (g < w.splash * 0.4 ? 1 : 0.5), owner, src);
+        this.strike(e, (w.dmg + (e.def.tags.includes(w.vs) ? w.bonus : 0)) * mult * (g < w.splash * 0.4 ? 1 : 0.5), w, owner, src);
       }
     }
     hurt(t, dmg, owner, src) {
@@ -489,7 +540,7 @@
         u.scan = 0.3;
         let best = null, bs = 1e9;
         for (const t of this.units) {
-          if (t.owner !== u.owner || t === u || t[now] >= t[full] || (!h.shield && !t.def.tags.includes('bio'))) continue;
+          if (t.owner !== u.owner || t === u || t[now] >= t[full] || (!h.shield && !t.def.tags.includes(h.tag || 'bio'))) continue;
           const d = this.gap(u, t); if (d > (chase ? 8 : h.range) * T) continue;
           const s = d + t[now] / t[full] * 90; if (s < bs) { bs = s; best = t; }
         }
@@ -526,7 +577,7 @@
         if (!gas) { this.turn(u, Math.atan2(r.y - u.y, r.x - u.x)); u.cutting = this.time; }
         if (u.mineT <= 0) {
           const src = gas ? this.get(r.vent) : r, n = Math.min(gas ? 4 : src.rich ? 8 : 5, src.amount);
-          src.amount -= n; u.carry = { k: gas ? 'gas' : 'ore', n, rich: src.rich }; u.inside = false;
+          if (!this.mode.endless) src.amount -= n; u.carry = { k: gas ? 'gas' : 'ore', n, rich: src.rich }; u.inside = false;
           this.release(u); u.wpT = 0;
           if (!gas && src.amount <= 0) { this.ents.delete(src.id); this.res.splice(this.res.indexOf(src), 1); this.nav.block(src, -1); }
           if (gas && src.amount <= 0) this.say(u.owner, 'Gas vent exhausted', r.x, r.y, 'info');
@@ -593,7 +644,7 @@
     }
     // One tick of building work. True once finished.
     raise(b) {
-      b.prog += DT / b.def.time; b.hp = Math.min(b.max, b.hp + b.max * 0.9 * DT / b.def.time); b.sh = Math.min(b.shMax, b.sh + b.shMax * DT / b.def.time);
+      const k = DT * this.haste / b.def.time; b.prog += k; b.hp = Math.min(b.max, b.hp + b.max * 0.9 * k); b.sh = Math.min(b.shMax, b.sh + b.shMax * k);
       if (b.prog < 1) return false;
       b.prog = 1; b.done = true; b.builder = 0;
       if (b.def.bloom) b.spread = 2;
@@ -617,6 +668,8 @@
       u.px = u.x; u.py = u.y; u.moving = false;
       u.cd -= DT; u.scan -= DT; if (u.stim > 0) u.stim -= DT;
       if (u.blinkT > 0) u.blinkT -= DT;
+      if (u.slowT > 0) u.slowT -= DT;
+      if (u.life !== undefined && (u.life -= DT) <= 0) { this.kill(u); return; }
       const bloom = this.players[u.owner].bloom; if (bloom) u.onBloom = !!bloom[this.cell(u.x, u.y)];
       this.mend(u);
       if (u.trans > 0) { u.trans -= DT; if (u.trans <= 0) { u.sieged = u.transTo; u.target = 0; } return; }
@@ -662,16 +715,27 @@
       if (f.shield && e.sh < e.shMax && calm > f.shield.wait) e.sh = Math.min(e.shMax, e.sh + e.shMax * (unit ? f.shield.unit : f.shield.bld) * DT);
       if (f.regen && e.hp < e.max && calm > f.regen.wait) e.hp = Math.min(e.max, e.hp + e.max * (unit ? f.regen.unit * (e.onBloom ? 2 : 1) : f.regen.bld) * DT);
     }
+    // A support building looks after everything of its side around it. Several of them don't add up.
+    aura(b) {
+      const a = b.def.aura, k = this.tick;
+      if (k % 6 !== b.id % 6) return;
+      for (const l of [this.units, this.blds]) for (const e of l) {
+        if (e.owner !== b.owner || e.inside || (e.kind === 'bld' && !e.done) || e.auraT > k || (a.sh ? e.sh >= e.shMax : e.hp >= e.max || !e.def.tags.includes(a.tag)) || hyp(e.x - b.x, e.y - b.y) > a.range * T) continue;
+        e.auraT = k + 6; e.auraAt = this.time;
+        if (a.sh) e.sh = Math.min(e.shMax, e.sh + a.sh * 6 * DT); else e.hp = Math.min(e.max, e.hp + a.hp * 6 * DT);
+      }
+    }
     updBld(b) {
       const p = this.players[b.owner];
       if (!b.done) { if (p.f.build !== 'hand') this.raise(b); return; }
       this.mend(b);
       if (b.def.bloom && b.spread < b.def.bloom) b.spread = Math.min(b.def.bloom, b.spread + DT * 0.35);
       if (!b.powered) { b.target = 0; return; }
+      if (b.def.aura) this.aura(b);
       if (b.def.w1) {
         b.cd -= DT; b.scan = (b.scan || 0) - DT;
         let t = this.get(b.target);
-        if (t && (this.gap(b, t) > b.def.w1.range * T || !this.canSee(b.owner, t))) t = null;
+        if (t && (this.gap(b, t) > b.def.w1.range * T || this.gap(b, t) < (b.def.w1.min || 0) * T || !this.canSee(b.owner, t))) t = null;
         if (!t && b.scan <= 0) { b.scan = 0.25; t = this.acquire(b, b.def.w1.range * T); }
         b.target = t ? t.id : 0;
         if (t) { b.aim = Math.atan2(t.y - b.y, t.x - b.x); if (b.cd <= 0) this.fire(b, t, b.def.w1); }
@@ -682,7 +746,7 @@
         if (p.supply + s > p.cap) { if (!b.capMsg) { b.capMsg = true; this.say(b.owner, p.cap >= K.MAX_SUPPLY ? 'Army is at maximum size' : `Build more ${K.BUILDINGS[p.f.b.depot].name}s`, b.x, b.y); } return; }
         q.on = true; b.capMsg = false; p.supply += s;
       }
-      q.t += DT;
+      q.t += DT * this.haste * (q.k === 'unit' && p.f.living && this.blds.some((x) => x.owner === b.owner && x.done && x.def.haste) ? K.BUILDINGS[p.f.b.support].haste : 1);
       if (q.t < q.time) return;
       b.queue.shift();
       if (q.k === 'unit') for (let i = 0; i < (K.UNITS[q.type].count || 1); i++) this.spawn(b, q.type);
@@ -698,7 +762,8 @@
         s.gone = true;
         this.ev('hit', { fx: s.w.fx, x: s.tx, y: s.ty, air: !!(t && t.def.air) });
         if (s.w.splash) this.blast(s.tx, s.ty, s.w, s.owner, s.src);
-        else if (t) { this.hurt(t, s.dmg, s.owner, s.src); if (s.w.chain) this.chain(t, s.dmg, s.w, s.owner, s.src); }
+        else if (t) { this.strike(t, s.dmg, s.w, s.owner, s.src); if (s.w.chain) this.chain(t, s.dmg, s.w, s.owner, s.src); }
+        if (s.w.hatch) { const p = this.nav.nearestFree(s.x, s.y), u = this.addUnit(s.owner, s.w.hatch, p.x, p.y); u.life = u.def.life; }
       }
       if (this.shots.length) this.shots = this.shots.filter((s) => !s.gone);
     }
@@ -763,20 +828,23 @@
         }
       };
       for (const u of this.units) mark(u, u.def.sight);
+      for (const u of this.units) if (u.cargo === 'truck') mark({ owner: 0, x: u.x, y: u.y }, 2); // trucks can always be seen
       for (const b of this.blds) mark(b, b.done ? b.def.sight : 4);
       // Remember enemy buildings where they were last seen.
       // A side that can never rebuild has its last buildings shown, so nobody has to hunt for them.
       for (const p of this.players) {
-        const lost = !this.blds.some((b) => b.owner === p.id && b.def.drop) && !this.units.some((u) => u.owner === p.id && u.def.worker);
+        const lost = !(this.mode.waves && p.id) && !this.blds.some((b) => b.owner === p.id && b.def.drop) && !this.units.some((u) => u.owner === p.id && u.def.worker);
         if (lost && !p.exposed) for (const q of this.players) this.say(q.id, q === p ? 'You have no core or workers left. Your buildings are revealed' : 'Remaining enemy buildings revealed', undefined, undefined, 'info');
         p.exposed = lost;
       }
       for (const p of this.players) {
         for (const b of this.blds) if (b.owner !== p.id && (this.players[b.owner].exposed || this.canSee(p.id, b)))
-          p.ghosts.set(b.id, { id: b.id, kind: 'bld', type: b.type, def: b.def, owner: b.owner, tx: b.tx, ty: b.ty, w: b.w, h: b.h, x: b.x, y: b.y, prog: b.prog, done: b.done, hp: b.hp, max: b.max, sh: b.sh, shMax: b.shMax, spread: b.spread, powered: b.powered, r: b.r, aim: b.aim, queue: [], ghost: true });
+          p.ghosts.set(b.id, this.ghost(b));
         for (const [id, g] of p.ghosts) if (!this.ents.has(id) && this.canSee(p.id, g)) p.ghosts.delete(id);
       }
     }
+    // How a building is remembered once out of sight.
+    ghost(b) { return { id: b.id, kind: 'bld', type: b.type, def: b.def, owner: b.owner, tx: b.tx, ty: b.ty, w: b.w, h: b.h, x: b.x, y: b.y, prog: b.prog, done: b.done, hp: b.hp, max: b.max, sh: b.sh, shMax: b.shMax, spread: b.spread, powered: b.powered, r: b.r, aim: b.aim, queue: [], ghost: true }; }
     step() {
       if (this.winner !== null) return;
       this.tick++; this.time += DT;
@@ -792,8 +860,9 @@
       this.updShots();
       this.collide();
       for (const p of this.players) if (p.alive && !this.blds.some((b) => b.owner === p.id)) p.alive = false;
+      if (this.mode.waves || this.mode.id) { this.judge(); if (this.mode.waves || this.winner !== null) return; }
       const left = this.players.filter((p) => p.alive);
-      if (left.length < 2) { this.winner = left.length ? left[0].id : -1; this.ev('over', { winner: this.winner }); }
+      if (left.length < 2) this.end(left.length ? left[0].id : -1, 'all');
     }
   };
 })(globalThis.K);

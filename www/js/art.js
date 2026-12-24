@@ -10,8 +10,8 @@
   // A square icon for buttons and portraits: the model, with units facing the viewer's left.
   K.icon = function (type, team, size) {
     const c = K.canvas(size * 2, size * 2), g = c.getContext('2d'), d = K.UNITS[type] || K.BUILDINGS[type], I = K.ISO, s = I.sheet(type, team); g.scale(2, 2); g.translate(size / 2, size / 2);
-    const a = d.bld ? 0 : Math.PI * 0.625, w = s.cw / s.S, h = s.ch / s.S, k = size * (d.bld ? 1.04 : 1.4) / Math.max(w, h), X = (s.ox - w / 2 + (d.bld ? 0 : w * 0.06)) * k, Y = (s.oy - h / 2) * k;
-    I.draw(g, s, a, X, Y, k); if (K.MODELS[type + ':top']) I.draw(g, I.sheet(type, team, 'top'), a, X, Y, k); return c;
+    const a = d.bld ? 0 : Math.PI * 0.625, t = K.MODELS[type + ':top'] ? I.sheet(type, team, 'top') : s, up = Math.max(s.oy, t.oy), w = s.cw / s.S, h = up + s.ch / s.S - s.oy, k = size * (d.bld ? 1.04 : 1.4) / Math.max(w, h), X = (s.ox - w / 2 + (d.bld ? 0 : w * 0.06)) * k, Y = (up - h / 2) * k;
+    I.draw(g, s, a, X, Y, k); if (t !== s) I.draw(g, t, a, X, Y, k); return c;
   };
 
   const curve = (g, x0, y0, cx, cy, x1, y1, s, lw) => { g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(cx, cy, x1, y1); g.strokeStyle = s; g.lineWidth = lw; g.lineCap = 'round'; g.stroke(); };

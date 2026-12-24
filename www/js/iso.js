@@ -161,7 +161,7 @@
   };
   const ready = (s, i) => {
     if (s.done[i]) return i;
-    if (spent > 9) for (let k = 1; k <= s.n / 2; k++) { if (s.done[(i + k) % s.n]) return (i + k) % s.n; if (s.done[(i - k + s.n) % s.n]) return (i - k + s.n) % s.n; } // busy frame: a close direction will do
+    if (spent > 9 && !I.whole) for (let k = 1; k <= s.n / 2; k++) { if (s.done[(i + k) % s.n]) return (i + k) % s.n; if (s.done[(i - k + s.n) % s.n]) return (i - k + s.n) % s.n; } // busy frame: a close direction will do
     const t = performance.now(); shoot(s, i); spent += performance.now() - t; return i;
   };
   // Draw it with its origin at plane position X,Y. from: hide this share of the picture from the top down.
@@ -173,7 +173,7 @@
   I.expect = function (factions) {
     // Forget the pictures of races that are not playing.
     for (const [name, s] of sheets) if (s.race && !factions.includes(s.race)) { s.c.width = s.c.height = 0; sheets.delete(name); if (job && job.s === s) job = null; }
-    queue.length = 0; for (const [team, f] of factions.entries()) for (const d of [...Object.values(K.UNITS), ...Object.values(K.BUILDINGS)]) if (d.faction === f) { for (let p = 0; p < (K.POSES[d.id] || 1); p++) queue.push([d, team, 'body', p]); if (MODELS[d.id + ':top']) queue.push([d, team, 'top', 0]); }
+    queue.length = 0; for (const [team, f] of factions.entries()) for (const d of [...Object.values(K.UNITS), ...Object.values(K.BUILDINGS)]) if (d.faction === f && !d.extra) { for (let p = 0; p < (K.POSES[d.id] || 1); p++) queue.push([d, team, 'body', p]); if (MODELS[d.id + ':top']) queue.push([d, team, 'top', 0]); }
     queue.sort((a, b) => cost(a) - cost(b)); // cheap early things first
   };
   const cost = ([d, team, , p]) => team * 60 + d.ore + d.gas * 2 + (d.worker ? -500 : 0) + p * 5 + (d.siege && p ? 300 : 0);
@@ -184,6 +184,12 @@
       if (!queue.length) return; const [d, team, part, p] = queue[0], s = I.sheet(d.id, team, part, p), i = s.done.indexOf(0); if (i < 0) queue.shift(); else job = { s, dir: i, w: work(s, i, 1) };
     }
   };
+  // Finish every direction of these things now. Each is [type, team]. Yields the share done.
+  I.bake = function* (things) {
+    const l = []; for (const [type, team] of things) { for (let p = 0; p < (K.POSES[type] || 1); p++) l.push(I.sheet(type, team, 'body', p)); if (MODELS[type + ':top']) l.push(I.sheet(type, team, 'top')); }
+    const all = l.reduce((a, s) => a + s.left, 0); let n = 0; for (const s of l) for (let i = 0; i < s.n; i++) if (!s.done[i]) { shoot(s, i); yield ++n / all; }
+  };
+  I.whole = false; // true while loading: draw every picture properly, however long it takes
   I.tall = (type) => I.sheet(type, 0).top * (K.UNITS[type] ? K.SCALE : 1);
   I.stats = () => ({ sheets: sheets.size, mb: [...sheets.values()].reduce((a, s) => a + s.c.width * s.c.height * 4, 0) / 1e6, waiting: queue.length });
 })(globalThis.K);

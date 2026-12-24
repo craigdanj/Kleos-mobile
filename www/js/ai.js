@@ -6,13 +6,14 @@
   const PLAN = [
     ['barracks', 1, 9], ['extractor', 1, 10], ['barracks', 2, 12], ['core', 2, 14], ['factory', 1, 14], ['forge', 1, 15],
     ['extractor', 2, 16], ['turret', 1, 17], ['starport', 1, 18], ['barracks', 3, 20], ['factory', 2, 20], ['extractor', 3, 21],
-    ['core', 3, 24], ['starport', 2, 24], ['extractor', 4, 25],
+    ['support', 1, 19], ['bulwark', 1, 21], ['core', 3, 24], ['starport', 2, 24], ['extractor', 4, 25],
   ];
 
   K.AI = class {
     constructor(sim, pid, level) {
-      this.sim = sim; this.pid = pid; this.lv = K.LEVELS[level];
-      this.p = sim.players[pid]; this.f = this.p.f; this.p.income = this.lv.income;
+      this.sim = sim; this.pid = pid; this.lv = { ...K.LEVELS[level] };
+      if (sim.mode.waves) this.lv.firstAttack = 1e9; // nothing to attack
+      this.p = sim.players[pid]; this.f = this.p.f; this.p.income = this.lv.income * (sim.mode.income || 1);
       this.next = 0.2; this.wave = this.lv.wave; this.attackers = new Set(); this.lastAttack = 0;
       const e = sim.players[1 - pid].start, s = this.p.start;
       // Gather the army outside the ramp, between home and the first expansion.
@@ -57,10 +58,10 @@
       if (this.sim.time < this.next || this.sim.winner !== null || !this.p.alive) return false;
       this.next = this.sim.time + this.lv.think;
       const s = this.sim, id = this.pid;
-      this.mine = s.units.filter((u) => u.owner === id);
+      this.mine = s.units.filter((u) => u.owner === id && !u.cargo);
       this.blds = s.blds.filter((b) => b.owner === id);
       this.workers = this.mine.filter((u) => u.def.worker);
-      this.army = this.mine.filter((u) => !u.def.worker);
+      this.army = this.mine.filter((u) => !u.def.worker && !u.def.life);
       this.foes = s.units.filter((u) => u.owner !== id && s.canSee(id, u));
       this.foeB = [...this.p.ghosts.values()];
       // Buildings already ordered are paid for on arrival, so keep that money aside.
@@ -147,7 +148,7 @@
           if (r.type === 'gas' && !r.ext && hyp(r.x - c.x, r.y - c.y) < 380 && s.canPlace(this.pid, type, r.tx, r.ty)) return r;
         return null;
       }
-      const base = role === 'turret' ? cores[Math.floor(s.rnd() * cores.length)] : cores.find((c) => hyp(c.x - this.home.x, c.y - this.home.y) < 50) || cores[0];
+      const base = d.w1 ? cores[Math.floor(s.rnd() * cores.length)] : cores.find((c) => hyp(c.x - this.home.x, c.y - this.home.y) < 50) || cores[0];
       const nearOre = s.res.filter((r) => hyp(r.x - base.x, r.y - base.y) < 500);
       let best = null, bs = 1e9;
       for (let k = 0; k < 260; k++) {
@@ -162,7 +163,7 @@
         if (nearOre.some((q) => hyp(q.x - cx, q.y - cy) < 125 + d.w * 12)) continue;
         // Also stay out of the mining lanes between the core and its ore.
         if (nearOre.some((q) => { const mx = (q.x + base.x) / 2, my = (q.y + base.y) / 2; return hyp(mx - cx, my - cy) < 80 + d.w * 8; })) continue;
-        const sc = r * T + (role === 'turret' ? hyp(cx - this.enemy.x, cy - this.enemy.y) * 0.3 : 0);
+        const sc = r * T + (d.w1 ? hyp(cx - this.enemy.x, cy - this.enemy.y) * 0.3 : 0);
         if (sc < bs) { bs = sc; best = { tx, ty }; }
       }
       return best;

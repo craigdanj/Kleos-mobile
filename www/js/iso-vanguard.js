@@ -84,6 +84,16 @@
     m.box(8.4, 0, 13.4, 5, 6, 4.6, HULL2, { b: 0.8 }); m.tube([9, 0, 15.8], [23, 0, 15.8], 1.7, STEEL); m.tube([11.6, 0, 15.8], [16, 0, 15.8], 2.4, HULL2); m.tube([18, 0, 15.8], [19.4, 0, 15.8], 2.1, c.dark); m.tube([22, 0, 15.8], [26.4, 0, 15.8], 2.6, INK); for (const x of [23, 24.8]) m.box(x, 0, 14.6, 0.8, 5.8, 2.4, STEEL);
     m.box(-12.4, 0, 13.4, 3.4, 9, 4, DARK, { b: 0.6 }); m.tube([-9, -5.4, 18], [-10.8, -5.6, 31], 0.3, INK);
   };
+  M.hauler = (m, c) => { // a tracked truck with a covered bed
+    tracks(m, 16, 8.4, 5, 6, 6); m.mat(plates); m.box(-2, 0, 4.4, 34, 13, 3, HULL2, { b: 0.8 }); m.mat(plain); m.box(11.6, 0, 7.4, 9, 12.6, 9, c.main, { b: 1.4 }); m.box(15.8, 0, 11, 1.2, 10, 3.6, GLASS, { glow: true }); m.mir((s) => lamp(m, 16.4, 4.6 * s, 8.6, 1));
+    m.mat({ ...plain, sp: 0.1 }); m.box(-6.6, 0, 7.4, 24, 13.4, 7, '#a8946a', { b: 0.8 }); m.at(0, 0, 0, 0, () => m.tube([-18.4, 0, 14.2], [5.2, 0, 14.2], 6.4, '#bda87a', { cap: '#8e7b55' })); for (const x of [-15, -6.6, 2]) m.box(x, 0, 7.4, 1.2, 14, 8.6, '#8e7b55'); m.box(-6.6, 0, 20, 10, 3, 0.6, c.main);
+  };
+  M.scorcher = (m, c) => {
+    tracks(m, 13, 8, 6, 7, 5); m.mat({ ...plates, plate: 6 }); m.prism([[-12, -6], [8, -6.4], [13, -3.6], [13, 3.6], [8, 6.4], [-12, 6]], 3.4, 7, HULL2, { k: 0.94, b: 1.2 }); m.face([[8, -5.6, 10.6], [13.4, -3.4, 5.6], [13.4, 3.4, 5.6], [8, 5.6, 10.6]], HULL);
+    m.mir((s) => { m.mat(plain); m.box(0, 8.6 * s, 7.2, 21, 5, 1.2, c.main, { b: 0.4 }); m.mat(metal); m.tube([-11, 4 * s, 13], [-1, 4 * s, 13], 3.4, RUST, { cap: STEEL }); for (const x of [-9, -3.4]) m.tube([x, 4 * s, 13], [x + 1.2, 4 * s, 13], 3.7, INK); m.ball(-11, 4 * s, 13, 3.2, HULL2); lamp(m, 13.2, 3 * s, 8, 0.9); });
+    m.mat({ ...plain, sp: 0.4 }); m.prism([[-1, -4.6], [6, -4], [8, 0], [6, 4], [-1, 4.6]], 10.2, 6, c.main, { k: 0.84, b: 1 }); m.box(6.4, 0, 13, 1.2, 4, 1.4, GLASS, { glow: true });
+    m.mir((s) => { pipe(m, [[-1, 5 * s, 13], [5, 6.6 * s, 11], [9, 5 * s, 10]], 0.7, INK); m.mat(metal); m.tube([7, 4.6 * s, 10], [17, 4.6 * s, 9.6], 1.4, STEEL); m.tube([15.6, 4.6 * s, 9.6], [20, 4.6 * s, 9.5], 1.8, INK, { r2: 2.8, cap: HOT }); m.tube([19.8, 4.6 * s, 9.5], [20.4, 4.6 * s, 9.5], 1.9, LAMP, { glow: true }); });
+  };
   // ---- aircraft ----
   M.kestrel = (m, c) => {
     m.mat({ ...plain, sp: 0.5 }); m.mir((s) => {
@@ -91,6 +101,11 @@
       m.wing([[-9, 2.4 * s, 7], [-14, 5.6 * s, 12.6], [-17, 5.6 * s, 12.6], [-14, 2.4 * s, 7]], 0.8, c.main); m.mat(metal); m.tube([-4, 4.6 * s, 4.4], [-14, 4.6 * s, 4.8], 2.4, DARK, { r2: 2 }); m.tube([-13.8, 4.6 * s, 4.8], [-14.6, 4.6 * s, 4.8], 1.5, '#8fd8ff', { glow: true }); m.tube([-3.6, 4.6 * s, 4.4], [-1.6, 4.6 * s, 4.4], 2.5, HULL2, { r2: 1.9, cap: INK }); m.tube([1, 9 * s, 2.6], [8, 9 * s, 2.6], 0.7, INK); m.tube([-6, 10.6 * s, 2.2], [1, 10.6 * s, 2.2], 1.1, HULL); m.cone([1, 10.6 * s, 2.2], [3.6, 10.6 * s, 2.2], 1.1, HOT); m.mat({ ...plain, sp: 0.5 });
     });
     m.prism([[-13, -3], [3, -3.6], [10, -2.6], [10, 2.6], [3, 3.6], [-13, 3]], 2.4, 5, HULL, { k: 0.8, b: 1.4 }); m.cone([9.4, 0, 4.4], [19, 0, 3.6], 2.8, HULL); m.wing([[-12, -1.6, 7.9], [1, -1.9, 7.9], [3, 0, 7.8], [1, 1.9, 7.9], [-12, 1.6, 7.9]], 0.8, c.main); m.mat({ sp: 1, grain: 0.02 }); m.ell(6, 0, 7, 4.4, 1.9, 2, GLASS);
+  };
+  M.tug = (m, c) => { // two lifting fans, a glass nose and a pair of repair arms
+    const G = '#7ff0b8'; m.mat({ ...plain, sp: 0.4 }); m.prism([[-11, -4], [5, -4.6], [10, -2.6], [10, 2.6], [5, 4.6], [-11, 4]], 3, 6.4, '#f6f3ea', { k: 0.86, b: 1.4 }); m.mat({ sp: 1, grain: 0.02 }); m.ell(7.6, 0, 6.8, 4, 3, 2.8, GLASS); m.mat(plain); m.slab(-4.4, 0, 9, 9, 5.4, 1.8, 1, c.main, { b: 0.6 }); m.box(-4.4, 0, 10.8, 4.4, 1.4, 0.5, G, { glow: true }); m.box(-4.4, 0, 10.8, 1.4, 4.4, 0.52, G, { glow: true });
+    m.mir((s) => { m.mat(metal); m.tube([-2, 4 * s, 6], [-2, 8 * s, 6.6], 1.3, DARK); m.at(-2, 13 * s, 5, 0, () => { m.mat(plain); m.arc(0, 0, 0, 5, 0, Math.PI * 2, 1.6, 3.2, c.main, { b: 0.6 }); m.mat(metal); m.cyl(0, 0, 0.6, 1.4, 2.4, STEEL); m.ring(4, () => m.wing([[1, -0.8, 1.6], [5, -1.2, 2.2], [5, 1.2, 1.4], [1, 0.8, 1.2]], 0.3, '#c9c4b8', DARK), 0.4); });
+      pipe(m, [[5, 3 * s, 3], [10, 6 * s, 1.6], [14.6, 3.4 * s, 0.4]], 0.9, '#e0a83c'); m.mat(metal); m.ball(10, 6 * s, 1.6, 1.4, DARK); m.ball(15, 3.2 * s, 0.2, 1.1, G, { glow: true }); m.mat(plain); m.wing([[-9, 1.6 * s, 8], [-13, 4.6 * s, 11.6], [-15.6, 4.6 * s, 11.6], [-13, 1.6 * s, 8]], 0.7, HULL); });
   };
   M.warden = (m, c) => {
     m.mat(plates); m.mir((s) => {
@@ -145,6 +160,21 @@
   };
   M.turret = (m, c) => { m.mat(stone); m.cyl(0, 0, 0, 14.4, 4, SLAB, { n: 8 }); m.mat(plates); m.cyl(0, 0, 4, 11.6, 8, HULL2, { r2: 8.6, n: 8 }); m.mat(metal); m.ring(4, () => { m.box(11.6, 0, 1, 5, 5, 6, DARK, { b: 1 }); m.box(13, 0, 7, 2, 3, 0.8, c.main); }, Math.PI / 4); m.cyl(0, 0, 12, 7, 2, INK); windows(m, 9.6, 0, 6, RIGHT, 1, 1, 4, 2.4); };
   M['turret:top'] = (m, c) => { m.mat({ ...plain, sp: 0.4 }); m.prism([[-8, -5], [-3, -7.4], [5, -6], [7, 0], [5, 6], [-3, 7.4], [-8, 5]], 14, 7.4, c.main, { k: 0.82, b: 1.2 }); m.box(-1, 0, 21, 6, 6, 1.4, HULL, { b: 0.5 }); m.mat(metal); m.mir((s) => { m.box(4, 4.4 * s, 15.4, 6, 3, 3.6, DARK, { b: 0.5 }); m.tube([6, 4.4 * s, 17.4], [17, 4.4 * s, 17.4], 1.1, STEEL); m.tube([15, 4.4 * s, 17.4], [18, 4.4 * s, 17.4], 1.7, INK); m.box(-6, 5.6 * s, 14.4, 5, 3, 5, RUST, { b: 0.5 }); }); m.box(6, 0, 18, 1.4, 2.4, 1.6, '#ff6a5a', { glow: true }); m.tube([-4, 0, 22], [-4, 0, 27], 0.4, INK); m.tube([-5, 0, 26], [-2.6, 0, 27.4], 2.4, HULL2, { r2: 0.8 }); };
+  M.howitzer = (m, c) => { // 64 by 64: a sandbagged pit with shells stacked by it
+    m.mat(stone); m.cyl(0, 0, 0, 30, 4, SLAB, { n: 12 }); m.cyl(0, 0, 4, 21, 1, '#57535a', { n: 16 }); m.ring(14, (i) => { if (i === 3) return; m.mat({ sp: 0.04, grain: 0.22, size: 1.6 }); m.ell(26, 0, 6, 3.6, 6, 2.8, i % 2 ? '#b3a17c' : '#9f8d69'); m.at(25.6, 0, 0, 0, () => m.ell(0, 3, 10, 3.2, 5.4, 2.4, i % 2 ? '#a5936e' : '#bba985')); }, 0.1);
+    m.mat(metal); m.cyl(0, 0, 5, 13, 3, DARK, { n: 16 }); m.cyl(0, 0, 8, 10, 2, HULL2, { n: 16 }); m.at(0, 0, 0, 1.45, () => { for (const y of [-4, 0, 4]) { m.tube([19, y, 6], [19, y, 11], 1.5, '#e0a83c'); m.cone([19, y, 11], [19, y, 14], 1.5, HOT); } }); m.mat(plain); m.box(-17, 17, 4, 9, 9, 8, c.main, { b: 0.8 }); mast(m, -17, 17, 12, 16);
+  };
+  M['howitzer:top'] = (m, c) => {
+    m.mat(metal); m.cyl(0, 0, 10, 8.4, 2.4, INK); m.mat({ ...plain, sp: 0.4 }); m.mir((s) => m.prism([[-9, 5 * s], [5, 5 * s], [3, 8 * s], [-7, 8 * s]], 12, 11, c.main, { k: 0.86, b: 1.2 })); m.box(-9, 0, 12, 6, 12, 7, HULL2, { b: 1.2 });
+    m.mat(metal); m.tube([-8, 0, 15], [3, 0, 21], 4.6, DARK); m.tube([3, 0, 21], [21, 0, 31], 3, STEEL); m.tube([5, 0, 22.2], [11, 0, 25.5], 3.9, HULL); m.tube([12.6, 0, 26.4], [14.2, 0, 27.3], 3.6, c.main); m.tube([19.4, 0, 30.1], [24, 0, 32.6], 4, INK); m.mir((s) => m.tube([-2, 3.2 * s, 15.4], [9, 2.6 * s, 22], 1, '#e0a83c')); m.box(-2, 8.6, 21, 3, 2, 3, DARK); lamp(m, -0.4, 8.6, 22.6, 0.9, '#ff6a5a');
+  };
+  M.station = (m, c) => { // 96 by 64: a service bay with a lift, spare parts and a repair crane
+    const G = '#7ff0b8'; pad(m, 96, 64, c); m.mat(plates); m.box(-24, -12, 6, 36, 30, 20, HULL, { b: 1.6 }); m.box(-24, -12, 6, 38, 32, 6, HULL2); m.mat({ ...plain, plate: 6 }); m.wing([[-43, 4, 26], [-5, 4, 26], [-5, -12, 33], [-43, -12, 33]], 1.4, c.main, c.dark); m.wing([[-43, -28, 26], [-5, -28, 26], [-5, -12, 33], [-43, -12, 33]], 1.4, c.main, c.dark); m.face([[-6, 3, 26], [-6, -27, 26], [-6, -12, 32]], HULL);
+    door(m, -24, 3, 6.6, 20, 13, LEFT, c.main); windows(m, -5.6, -12, 14, RIGHT, 2, 9, 6, 5); m.mat(plain); m.at(-34, -3, 29, 0, () => { m.box(0, 0, 0, 9, 2.6, 1.2, G, { glow: true }); m.box(0, 0, 0, 2.6, 9, 1.22, G, { glow: true }); });
+    m.mat(stone); m.cyl(20, 2, 6, 23, 1.6, '#4f4c54', { n: 20 }); m.mat(plain); m.arc(20, 2, 7.6, 19, 0, 6.283, 1.6, 0.5, LAMP); m.mat(metal); m.cyl(20, 2, 7.6, 11, 3, DARK, { n: 16 }); m.at(20, 2, 10.6, 0.5, () => M.dart(m, c), 0.86);
+    m.mat(metal); m.box(37, -21, 6, 8, 8, 5, DARK, { b: 0.8 }); m.tube([37, -21, 11], [37, -21, 40], 2.4, '#e0a83c'); m.tube([37, -21, 39], [18, -1, 43], 1.9, '#e0a83c'); m.tube([18, -1, 43], [18, -1, 27], 0.5, INK); m.box(18, -1, 24, 4, 4, 3, INK); m.ball(37, -21, 40, 3, DARK); lamp(m, 18, -1, 23.4, 1.3, G); m.mir((s) => lamp(m, 20 + 21 * s, 22, 8, 1.3, G));
+    crate(m, -38, 18, 6.4, 8, 8, 7, RUST); crate(m, -29, 20, 6.4, 7, 7, 6, c.dark); crate(m, -37, 17.6, 13.4, 6, 6, 5, HULL2); m.mat(metal); for (const j of [0, 1, 2]) m.cyl(-14 + j * 1.2, 20, 6.4 + j * 2.4, 4.6, 2.2, INK, { cap: STEEL });
+  };
   M.forge = (m, c) => { // 96 by 64
     pad(m, 96, 64, c); m.mat(plates); m.box(-20, -2, 6, 44, 46, 20, HULL2, { b: 1.6 }); m.box(-20, -4, 26, 36, 36, 6, HULL, { b: 1.4 }); m.mat({ ...plain, plate: 6 }); m.wing([[-40, 16, 32], [0, 16, 32], [-4, -4, 40], [-36, -4, 40]], 1, c.main); m.wing([[-40, -24, 32], [0, -24, 32], [-4, -4, 40], [-36, -4, 40]], 1, c.main); m.wing([[0, 16, 32], [0, -24, 32], [-4, -4, 40]], 1, c.dark);
     // The furnace mouth.

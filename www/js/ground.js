@@ -16,7 +16,9 @@
     return c;
   }
 
-  K.paintGround = function (map) {
+  K.paintGround = function (map) { const w = K.groundWork(map); let r; do r = w.next(); while (!r.done); return r.value; };
+  // The same in small steps, yielding the share done.
+  K.groundWork = function* (map) {
     if (last && last.id === map.id) return last;
     const def = map.def, s = def.seed, wall = (x, y) => (x < 0 || y < 0 || x >= N || y >= N ? 0 : map.wall[y * N + x]);
     const Q = W / 4 + 1, n1 = new Float32Array(Q * Q);
@@ -26,11 +28,11 @@
 
     // How high the rock stands, in world units.
     const H = new Float32Array(W * W);
-    for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+    for (let y = 0; y < W; y++) { if (y % 32 === 31) yield y / W * 0.15; for (let x = 0; x < W; x++) {
       const tx = x / P - 0.5, ty = y / P - 0.5, ix = Math.floor(tx), iy = Math.floor(ty), u = tx - ix, v = ty - iy;
       const m = (wall(ix, iy) * (1 - u) + wall(ix + 1, iy) * u) * (1 - v) + (wall(ix, iy + 1) * (1 - u) + wall(ix + 1, iy + 1) * u) * v;
       if (m > 0) { const f = m + (big(fold(x * 2), fold(y * 2)) - 0.5) * 0.5, k = clamp((f - 0.36) / 0.2, 0, 1), top = 13 + 24 * big(fold(x * 2 + 300), fold(y * 2 + 100)); H[y * W + x] = Math.min(HI, k * k * (3 - 2 * k) * top); }
-    }
+    } }
     const hAt = (x, y) => { // world units
       const a = x / 2 - 0.5, b = y / 2 - 0.5, i = Math.floor(a), j = Math.floor(b); if (i < 0 || j < 0 || i >= W - 1 || j >= W - 1) return 0;
       const u = a - i, v = b - j, o = j * W + i; return (H[o] * (1 - u) + H[o + 1] * u) * (1 - v) + (H[o + W] * (1 - u) + H[o + W + 1] * u) * v;
@@ -40,7 +42,7 @@
     const [ga, gb] = def.ground, tint = def.tint, rock = def.rock, top = def.top;
     const near = new Uint8Array(N * N); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (wall(x + i, y + j)) near[y * N + x] = 1;
     const c = K.canvas(W, W), g = c.getContext('2d'), im = g.createImageData(W, W), px = im.data, sx = -L[0] / L[2] / 2, sy = -L[1] / L[2] / 2;
-    for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+    for (let y = 0; y < W; y++) { if (y % 32 === 31) yield 0.15 + y / W * 0.35; for (let x = 0; x < W; x++) {
       const i = y * W + x, b = big(x, y), grain = K.hash(x, y, s) - 0.5, h = H[i]; let light = 1;
       if (near[(y >> 4) * N + (x >> 4)]) {
         let sh = 0; for (let t = 3; t <= HI; t += 3) { const a = x - sx * t | 0, d = y - sy * t | 0; if (a >= 0 && d >= 0 && a < W && d < W) sh = Math.max(sh, clamp((H[d * W + a] - t) / 4, 0, 1)); } light -= sh * 0.42;
@@ -49,7 +51,7 @@
       const t = clamp((b - 0.25) * 2, 0, 1), patch = clamp((big(fold(x + 400), fold(y + 900)) - 0.56) * 7, 0, 1) * 0.55, lift = Math.min(1, h / 6);
       for (let k = 0; k < 3; k++) { let v = ga[k] + (gb[k] - ga[k]) * t; v += (tint[k] - v) * patch; v += grain * 9; px[i * 4 + k] = v * light * (1 - lift) + (top[k] * 0.55 + rock[k] * 0.3) * lift; }
       px[i * 4 + 3] = 255;
-    }
+    } }
     g.putImageData(im, 0, 0);
     for (let i = 0; i < 1500; i++) { // cracks and pebbles
       const x = K.hash(i, 1, s) * W, y = K.hash(i, 2, s) * W, r = 0.7 + K.hash(i, 3, s) * 2; if (H[(y | 0) * W + (x | 0)] > 0.5) continue;
@@ -62,7 +64,7 @@
     const pw = Math.ceil(2 * N * T * I.A * R), ph = Math.ceil((2 * N * T * I.KY + HI) * R), x0 = -N * T * I.A, y0 = -HI, own = new Int16Array(pw * ph).fill(-1), col = new Uint32Array(pw * ph);
     const box = new Map(), STEP = 1;
     const owner = (x, y) => { const a = x / T | 0, b = y / T | 0; let best = -1, bd = 1e9; for (let j = b - 1; j <= b + 1; j++) for (let i = a - 1; i <= a + 1; i++) if (wall(i, j)) { const d = Math.max(Math.abs(x - (i + 0.5) * T), Math.abs(y - (j + 0.5) * T)); if (d < bd) { bd = d; best = j * N + i; } } return best; };
-    for (let Y = 0; Y < ph; Y++) for (let X = 0; X < pw; X++) {
+    for (let Y = 0; Y < ph; Y++) { if (Y % 32 === 31) yield 0.5 + Y / ph * 0.45; for (let X = 0; X < pw; X++) {
       const w = I.world(x0 + (X + 0.5) / R, y0 + (Y + 0.5) / R), far = HI * I.LIFT;
       if (w.x + far < 0 || w.y + far < 0 || w.x >= N * T || w.y >= N * T) continue;
       const ta = clamp((w.x + far / 2) / T | 0, 0, N - 1), tb = clamp((w.y + far / 2) / T | 0, 0, N - 1); if (!near[tb * N + ta]) continue;
@@ -77,7 +79,7 @@
         const i = Y * pw + X; own[i] = o; col[i] = (255 << 24 | v[2] << 16 | v[1] << 8 | v[0]) >>> 0;
         const q = box.get(o); if (!q) box.set(o, [X, Y, X, Y]); else { if (X < q[0]) q[0] = X; if (X > q[2]) q[2] = X; if (Y > q[3]) q[3] = Y; } break;
       }
-    }
+    } }
     // Pack the pieces, each one pixel larger than its share so no gaps show between them.
     const list = [...box].map(([t, [a, b, d, e]]) => ({ t, a: Math.max(0, a - 1), b: Math.max(0, b - 1), w: d - a + 3, h: e - b + 3 })).sort((p, q) => q.h - p.h), AW = 2048; let ax = 0, ay = 0, row = 0;
     for (const p of list) { if (ax + p.w > AW) { ax = 0; ay += row + 1; row = 0; } p.sx = ax; p.sy = ay; ax += p.w + 1; row = Math.max(row, p.h); }

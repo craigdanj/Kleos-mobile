@@ -80,11 +80,15 @@
             for (let k = 0; k < 2; k++) this.fx.push({ k: 'bolt', x, y, tx, ty, t: 0, l: 0.2, c: k ? '#fff' : c.light, w: k ? 1.4 : 3.6, s: Math.random() * 99 }); this.puff(e.tx, e.ty, 4, { c: [c.light, '#fff'], v: 90, r: 1.4, life: 0.25, line: true, ...at });
           } else if (e.fx === 'lance' || e.fx === 'ray') {
             const big = e.fx === 'lance'; this.fx.push({ k: 'trace', x, y, tx, ty, t: 0, l: big ? 0.32 : 0.3, c: '#fffbe0', w: big ? 5 : 2.6, glow: c.main }); this.puff(e.tx, e.ty, big ? 10 : 3, { c: [c.light, '#fffbe0'], v: big ? 130 : 60, r: 1.8, life: 0.35, ...at });
+          } else if (e.fx === 'flame') {
+            this.puff(e.x, e.y, 9, { a: e.a, arc: 0.5, c: ['#ffd27a', '#ff9a3a', '#f0642e'], v: 230, r: 5, life: 0.4, grow: 1.2, z: 9, glow: true }); this.puff(e.tx, e.ty, 3, { c: '#3a2c2a', v: 30, r: 5, life: 0.7, grow: 1, z: 8 });
+          } else if (e.fx === 'lash') {
+            const q = [x, PY(e.x, e.y, 30), tx, ty]; this.fx.push({ k: 'trace', x: q[0], y: q[1], tx, ty, t: 0, l: 0.2, c: '#a5647f', w: 6 }, { k: 'slash', x: tx, y: ty, a, r: 20, t: 0, l: 0.22, c: '#f1e6c8' }); this.puff(e.tx, e.ty, 8, { c: 'rgba(200,185,165,.5)', v: 80, r: 5, life: 0.5, grow: 1, z: 2 });
           } else if (e.fx === 'claw' || e.fx === 'blade') {
             const q = (e.tr || 8) * 0.6; this.fx.push({ k: 'slash', x: tx - Math.cos(a) * q, y: ty - Math.sin(a) * q, a, r: e.fx === 'blade' ? 13 : 9, t: 0, l: 0.14, c: e.fx === 'blade' ? c.light : '#f1e6c8' });
           } else if (e.fx === 'burst') {
             this.puff(e.x, e.y, 26, { c: ['#93b52c', '#d9f06a', '#5f7a1c'], v: 170, r: 4, life: 0.55, z: 6 }); this.fx.push({ k: 'ring', x: e.x, y: e.y, r: 52, t: 0, l: 0.3 }); this.scorch(e.x, e.y, 34);
-          } else if (e.fx === 'spit' || e.fx === 'spore' || e.fx === 'bolt') this.puff(e.x, e.y, 2, { a: e.a, arc: 1, c: e.fx === 'bolt' ? c.light : '#b7e23c', v: 60, r: 2, life: 0.2, z: z0 });
+          } else if (e.fx === 'spit' || e.fx === 'spore' || e.fx === 'bolt' || e.fx === 'web' || e.fx === 'nova') this.puff(e.x, e.y, 2, { a: e.a, arc: 1, c: e.fx === 'web' ? '#efe9f2' : e.fx === 'bolt' || e.fx === 'nova' ? c.light : '#b7e23c', v: 60, r: 2, life: 0.2, z: z0 });
           else if (e.fx === 'cut') this.puff(e.tx, e.ty, 3, { c: '#ffe2a0', v: 60, r: 1.2, life: 0.25, line: true, ...at });
           else { const big = e.fx === 'siege', z = z0 + 6; this.fx.push({ k: 'flash', x, y: y - 6 * I.VZ, a, r: big ? 26 : 13, t: 0, l: 0.1 }); this.puff(e.x, e.y, big ? 7 : 3, { a: e.a, arc: 1, c: 'rgba(220,210,200,.4)', v: 60, r: 4, life: 0.6, grow: 1, z }); }
           break;
@@ -92,6 +96,8 @@
         case 'hit': {
           const z = e.air ? I.ALT : 8;
           if (e.fx === 'spore') { this.puff(e.x, e.y, 20, { c: ['rgba(147,181,44,.7)', 'rgba(217,240,106,.6)', 'rgba(95,122,28,.6)'], v: 110, r: 6, life: 0.7, grow: 0.6, z }); this.fx.push({ k: 'ring', x: e.x, y: e.y, r: 40, t: 0, l: 0.3 }); } else if (e.fx === 'spit') this.puff(e.x, e.y, 6, { c: ['#b7e23c', '#d9f06a'], v: 70, r: 2.4, life: 0.35, z });
+          else if (e.fx === 'web') this.puff(e.x, e.y, 9, { c: ['#ffffff', '#d8cfe0'], v: 90, r: 1.6, life: 0.5, line: true, z });
+          else if (e.fx === 'nova') { this.puff(e.x, e.y, 18, { c: ['#fffbe0', '#8fe3ff', '#fff'], v: 150, r: 5, life: 0.5, grow: 0.8, z, glow: true }); this.fx.push({ k: 'ring', x: e.x, y: e.y, r: 46, t: 0, l: 0.35 }); this.scorch(e.x, e.y, 34); }
           else if (e.fx === 'bolt') this.puff(e.x, e.y, 5, { c: ['#cfeeff', '#fff'], v: 80, r: 1.8, life: 0.25, z });
           else if (e.fx === 'siege') { this.boom(e.x, e.y, 34); this.scorch(e.x, e.y, 40); this.shake = Math.min(6, this.shake + 1.5); } else this.puff(e.x, e.y, 6, { c: ['#ffe9b0', '#ffb14f'], v: 90, r: 2.4, life: 0.3, z });
           break;
@@ -252,7 +258,7 @@
         this.progress(g, e); return;
       }
       I.draw(g, sh, 0, X, Y);
-      if (e.def.role === 'turret') I.draw(g, I.sheet(e.type, e.owner, 'top'), e.aim, X, Y);
+      if (K.MODELS[e.type + ':top']) I.draw(g, I.sheet(e.type, e.owner, 'top'), e.aim, X, Y);
       const top = Y - sh.top * I.VZ;
       if (e.powered === false) { g.fillStyle = 'rgba(22,18,30,.8)'; g.beginPath(); g.arc(X, top, 15, 0, TAU); g.fill(); g.strokeStyle = '#ffd98a'; g.lineWidth = 2.6; g.lineJoin = 'round'; g.beginPath(); g.moveTo(X + 3, top - 10); g.lineTo(X - 5, top + 2); g.lineTo(X + 5, top - 1); g.lineTo(X - 3, top + 11); g.stroke(); }
       if (e.queue.length) { const f = 0.5 + 0.5 * Math.sin(now * 5); g.fillStyle = `rgba(255,226,160,${0.35 + 0.6 * f})`; for (const [a, b] of [[w / 2 - 4, 0], [0, h / 2 - 4]]) { g.beginPath(); g.arc(X + I.x(a, b), Y + I.y(a, b, 6), 2.6, 0, TAU); g.fill(); } }
@@ -273,6 +279,8 @@
         const l = u.r * (0.75 + Math.random() * 0.25) * (u.moving ? 1.2 : 0.7), bx = u.dx - Math.cos(u.dir) * u.r, by = u.dy - Math.sin(u.dir) * u.r; g.strokeStyle = light; g.globalAlpha = 0.7; g.lineCap = 'round'; g.lineWidth = 3;
         for (const o of [-1, 1]) { const ex = bx - Math.sin(u.dir) * o * 5, ey = by + Math.cos(u.dir) * o * 5; g.beginPath(); g.moveTo(I.x(ex, ey), I.y(ex, ey, z + 3)); g.lineTo(I.x(ex - Math.cos(u.dir) * l, ey - Math.sin(u.dir) * l), I.y(ex - Math.cos(u.dir) * l, ey - Math.sin(u.dir) * l, z + 3)); g.stroke(); } g.globalAlpha = 1;
       }
+      if (u.slowT > 0) { g.strokeStyle = 'rgba(245,240,250,.75)'; g.lineWidth = 1.3; g.beginPath(); for (let i = 0; i < 6; i++) { const t = i * Math.PI / 3, q = u.r + 6; g.moveTo(X, Y); g.lineTo(X + Math.cos(t) * q, Y + Math.sin(t) * q * 0.577); } for (const q of [0.5, 0.95]) { g.moveTo(X + (u.r + 6) * q, Y); g.ellipse(X, Y, (u.r + 6) * q, (u.r + 6) * q * 0.577, 0, 0, TAU); } g.stroke(); }
+      if (u.auraAt && s.time - u.auraAt < 0.25 && Math.random() < 0.12) this.puff(u.dx, u.dy, 1, { c: u.shMax ? '#8fe3ff' : '#7ff0b8', v: 26, r: 1.8, life: 0.5, z: z + mid });
       if (u.stim > 0) { g.fillStyle = 'rgba(255,120,80,.35)'; g.beginPath(); g.ellipse(X, Y, u.r + 5, (u.r + 5) * 0.577, 0, 0, TAU); g.fill(); }
       if (u.def.faction === 'lumen' && u.moving && Math.random() < 0.25) this.puff(u.dx - Math.cos(u.dir) * u.r, u.dy - Math.sin(u.dir) * u.r, 1, { c: light, v: 12, r: 1.8, life: 0.4, grow: -0.8, z: z + 4 });
       const body = I.sheet(u.type, u.owner, 'body', pose); I.draw(g, body, u.dir, X, Y - bob, K.SCALE);
@@ -288,11 +296,11 @@
         const wx = s.px + (s.x - s.px) * al, wy = s.py + (s.y - s.py) * al, d = hyp(s.tx - s.x, s.ty - s.y) || 1, a = I.angle(Math.atan2(s.ty - s.y, s.tx - s.x)), dx = Math.cos(a), dy = Math.sin(a), big = s.w.fx === 'siege';
         const from = this.sim.get(s.src), to = this.sim.get(s.target); s.far = s.far || d; const f = Math.min(1, d / s.far), z0 = from && from.def.air ? I.ALT : GUN + (big ? 5 : 0), z1 = to && to.def.air ? I.ALT : 8;
         const z = z1 + (z0 - z1) * f, x = I.x(wx, wy), y = I.y(wx, wy, z);
-        if (s.w.fx === 'spit' || s.w.fx === 'spore' || s.w.fx === 'bolt') {
-          const bolt = s.w.fx === 'bolt', r = s.w.fx === 'spore' ? 6 : 3.2; let lift = 0;
+        if (s.w.fx === 'spit' || s.w.fx === 'spore' || s.w.fx === 'bolt' || s.w.fx === 'web' || s.w.fx === 'nova') {
+          const web = s.w.fx === 'web', nova = s.w.fx === 'nova', bolt = s.w.fx === 'bolt' || nova, r = nova ? 7 :  s.w.fx === 'spore' ? 6 : 3.2; let lift = 0;
           if (s.w.fx === 'spore') { lift = Math.sin(f * Math.PI) * 60; g.fillStyle = 'rgba(20,12,18,.35)'; g.beginPath(); g.ellipse(x, I.y(wx, wy), r, r * 0.6, 0, 0, TAU); g.fill(); }
-          g.strokeStyle = bolt ? K.TEAMS[s.owner].light : 'rgba(183,226,60,.5)'; g.lineWidth = bolt ? 3 : r; g.lineCap = 'round'; g.beginPath(); g.moveTo(x - dx * 12, y - dy * 12 - lift); g.lineTo(x, y - lift); g.stroke();
-          this.blob(g, x, y - lift, r * (bolt ? 4 : 3), bolt ? K.TEAMS[s.owner].main : '#93b52c', 0.8, true); g.globalAlpha = 1; g.fillStyle = bolt ? '#fff' : '#d9f06a'; g.beginPath(); g.arc(x, y - lift, bolt ? 2.2 : r, 0, TAU); g.fill(); continue;
+          g.strokeStyle = bolt ? K.TEAMS[s.owner].light : web ? 'rgba(239,233,242,.6)' : 'rgba(183,226,60,.5)'; g.lineWidth = bolt ? 3 : r; g.lineCap = 'round'; g.beginPath(); g.moveTo(x - dx * 12, y - dy * 12 - lift); g.lineTo(x, y - lift); g.stroke();
+          this.blob(g, x, y - lift, r * (bolt ? 4 : 3), bolt ? K.TEAMS[s.owner].main : web ? '#cfc4da' : '#93b52c', 0.8, true); g.globalAlpha = 1; g.fillStyle = bolt || web ? '#fff' : '#d9f06a'; g.beginPath(); g.arc(x, y - lift, bolt && !nova ? 2.2 : r, 0, TAU); g.fill(); continue;
         }
         g.strokeStyle = 'rgba(255,190,110,.5)'; g.lineWidth = big ? 5 : 3; g.lineCap = 'round'; g.beginPath(); g.moveTo(x - dx * 18, y - dy * 18); g.lineTo(x, y); g.stroke();
         this.blob(g, x, y, big ? 20 : 11, '#ff9a3a', 0.8, true); g.globalAlpha = 1; g.fillStyle = '#fff3cf'; g.beginPath(); g.arc(x, y, big ? 4 : 2.6, 0, TAU); g.fill();
