@@ -5,8 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Kleos Mobile</title>
 <link rel="stylesheet" href="style.css">
+<link rel="preload" as="image" href="loading.jpg">
 </head>
-<body data-screen="menu">
+<body data-screen="load">
+<section id="load">
+  <img src="loading.jpg" alt="">
+  <svg id="logo" viewBox="-14 -14 456 134" role="img" aria-label="Kleos">
+    <defs>
+      <linearGradient id="lg1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff8dc"/><stop offset=".47" stop-color="#ffd268"/><stop offset=".5" stop-color="#e2872a"/><stop offset="1" stop-color="#ffc04d"/></linearGradient>
+      <path id="lgp" fill-rule="evenodd" d="M0 0H24V36L50 0H80L46 48L82 100H52L24 62V100H0ZM92 0H116V78H158V100H92ZM168 0H234V22H192V39H228V60H192V78H234V100H168ZM262 0H308L326 18V82L308 100H262L244 82V18ZM268 24V76H302V24ZM354 0H410V22H362V38H396L412 54V84L396 100H338V78H388V60H352L336 44V18Z"/>
+    </defs>
+    <use href="#lgp" y="7" fill="#1a0f22" stroke="#1a0f22" stroke-width="20" stroke-linejoin="round"/><use href="#lgp" y="5" fill="#8a3d1c" stroke="#8a3d1c" stroke-width="7" stroke-linejoin="round"/><use href="#lgp" fill="url(#lg1)" stroke="#fff3c4" stroke-width="1.5"/>
+  </svg>
+  <div id="loadw"><p>Loading</p><div id="loadb" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"><span id="loadc"><i id="loadi"></i></span></div></div>
+</section>
 <canvas id="view"></canvas>
 
 <div id="game">

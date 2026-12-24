@@ -44,5 +44,6 @@ To play in a browser instead, open `www/index.html` in a window that is wider th
 - `www/js/iso.js`: the isometric view, and a small 3D kit that turns models into lit pictures facing 16 directions. They are made on the phone, a little per frame.
 - `www/js/iso-vanguard.js`, `iso-mycel.js`, `iso-lumen.js`: the model of every unit and building. `iso-props.js` holds ore, gas vents and each map's scenery. `ground.js` paints the ground and the cliffs.
 - `test/models.html` shows every model of one race. Serve this folder and open it with `?race=mycel` (or `vanguard`, `lumen`, `props`).
+- `www/loading.jpg`: the loading picture, painted from the game's own models by `node tools/keyart.js`. The bar follows the real work: the match behind the menu, the ground, then the pictures of everything in view.
 - `android/`: the app around the page.
 - `node test/rules.js` checks the rules. `node test/balance.js` plays the races against each other. `node test/survival.js` counts the waves a computer defender beats, `node test/campaign.js` has the computer play every mission, and `node test/show.js` prints the maps as text.
