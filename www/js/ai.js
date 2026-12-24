@@ -58,7 +58,7 @@
       if (this.sim.time < this.next || this.sim.winner !== null || !this.p.alive) return false;
       this.next = this.sim.time + this.lv.think;
       const s = this.sim, id = this.pid;
-      this.mine = s.units.filter((u) => u.owner === id);
+      this.mine = s.units.filter((u) => u.owner === id && !u.cargo);
       this.blds = s.blds.filter((b) => b.owner === id);
       this.workers = this.mine.filter((u) => u.def.worker);
       this.army = this.mine.filter((u) => !u.def.worker && !u.def.life);

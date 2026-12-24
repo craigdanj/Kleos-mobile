@@ -115,7 +115,7 @@ const tests = {
     for (const f of Object.values(K.FACTIONS)) {
       for (const r of K.ROLES) assert(f.b[r], f.id + ' has no ' + r);
       const own = Object.values(K.BUILDINGS).filter((d) => d.faction === f.id), made = own.flatMap((d) => d.trains || []);
-      for (const d of Object.values(K.UNITS)) if (d.faction === f.id) { if (!d.life) assert(made.includes(d.id), d.id); if (d.req) assert.equal(K.BUILDINGS[d.req].faction, f.id); }
+      for (const d of Object.values(K.UNITS)) if (d.faction === f.id) { if (!d.life && !d.extra) assert(made.includes(d.id), d.id); if (d.req) assert.equal(K.BUILDINGS[d.req].faction, f.id); }
       for (const [r, m] of Object.entries(f.mix)) assert.deepEqual(Object.keys(m).sort(), K.BUILDINGS[f.b[r]].trains.slice().sort());
     }
   },
@@ -154,6 +154,28 @@ const tests = {
       const ore = s.players[0].ore; for (const u of s.units.slice()) if (u.owner === 1) s.kill(u, 0); for (let i = 0; i < 40; i++) { s.step(); w.update(); } assert.equal(s.wave.beaten, 1); assert(s.players[0].ore > ore + 60); assert(s.wave.next - s.time < 26);
       for (let n = 1; n < 40; n++) { const l = w.pick(n); assert(l.length && l.length < 75, f + ' wave ' + n); assert(l.some((t) => K.UNITS[t].w)); for (const t of l) assert.equal(K.UNITS[t].faction, f); }
       assert(w.worth(6) > w.worth(5)); while (s.winner === null && s.time < 1500) { s.step(); w.update(); s.events.length = 0; } assert.equal(s.winner, 1, f + ' never broke through');
+    }
+  },
+  'ore lasts for ever in survival only'() { for (const mode of ['full', 'survival']) { const s = new K.Sim({ map: 'ember', seed: 3, mode, players: [{ faction: 'lumen' }, { faction: 'mycel' }] }), sum = () => s.res.reduce((a, r) => a + r.amount, 0), was = sum(); run(s, 30); assert.equal(sum() === was, mode === 'survival'); } },
+  'missions offer only their own buildings and units'() {
+    for (const m of K.MISSIONS) {
+      assert(K.MAPS[m.map] && K.LEVELS[m.level] && m.brief && m.tip, m.name); for (const r of m.roles) { const q = K.BUILDINGS[K.FACTIONS[m.race].b[r]].req; assert(!q || m.roles.includes(K.BUILDINGS[q].role), `${m.name}: ${r} needs ${q}`); }
+      const s = new K.Sim({ map: m.map, seed: 3, mode: m, players: [{ faction: m.race }, { faction: m.foe }] }), f = s.players[0].f; for (const r of K.ROLES) assert.equal(s.offers(0, f.b[r]), m.roles.includes(r)); assert(s.offers(1, s.players[1].f.b.factory)); assert.equal(s.judge(), undefined); assert.equal(s.winner, null, m.name);
+    }
+  },
+  'each mission goal can be won and lost'() {
+    const at = (id) => { const m = K.MISSIONS[id - 1]; return new K.Sim({ map: m.map, seed: 3, mode: m, players: [{ faction: m.race }, { faction: m.foe }] }); }; let s;
+    s = at(1); new K.Waves(s, 'easy'); s.wave.beaten = 4; s.step(); assert.equal(s.winner, 0); s = at(1); new K.Waves(s, 'easy'); s.kill(s.blds.find((b) => b.def.drop), 1); s.step(); assert.equal(s.winner, 1);
+    s = at(2); new K.Waves(s, 'easy'); s.time = 299.99; s.step(); assert.equal(s.winner, 0);
+    s = at(4); s.players[0].stats.ore = 4000; s.step(); assert.equal(s.winner, 0); s = at(4); s.time = 419.99; s.step(); assert.equal(s.winner, 1); assert.equal(s.how, 'time');
+    s = at(5); s.kill(s.get(s.players[1].core), 0); s.step(); assert.equal(s.winner, 0);
+  },
+  'convoy trucks cross every map, and count when destroyed or gone'() {
+    for (const map in K.MAPS) {
+      const m = K.MISSIONS[2], s = new K.Sim({ map, seed: 3, mode: m, players: [{ faction: 'vanguard' }, { faction: 'vanguard' }] }), c = new K.Convoy(s); let seen = 0;
+      while (s.winner === null && s.time < 600) { s.step(); c.update(); s.events.length = 0; const t = s.units.filter((u) => u.cargo === 'truck'); seen = Math.max(seen, t.length); if (t.length && s.tick % 6 === 0 && t[0].seenAt) assert(s.canSee(0, t[0])); if (t.length) t[0].seenAt = 1; }
+      assert(seen >= 3, map); assert.equal(s.winner, 1, map + ' trucks never arrived'); assert.equal(s.how, 'trucks'); assert(s.time < 330, map + ' took ' + s.time);
+      const q = new K.Sim({ map, seed: 3, mode: m, players: [{ faction: 'vanguard' }, { faction: 'vanguard' }] }), d = new K.Convoy(q); while (q.winner === null && q.time < 600) { q.step(); d.update(); for (const u of q.units.slice()) if (u.cargo === 'truck') q.kill(u, 0); } assert.equal(q.winner, 0);
     }
   },
   'losing every building ends the match'() { const s = make(); s.kill(s.blds.find((b) => b.owner === 1), 0); run(s, 0.1); assert.equal(s.winner, 0); },

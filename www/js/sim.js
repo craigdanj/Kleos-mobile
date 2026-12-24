@@ -134,8 +134,26 @@
       }
       if (by !== undefined && by !== e.owner && by >= 0 && !e.def.life) {
         this.players[by].stats[e.kind === 'unit' ? 'killed' : 'razed']++;
+        if (e.type === 'hauler' && this.trucks) { this.trucks.hit++; this.say(0, `Truck destroyed. ${this.trucks.hit} of ${this.mode.goal.trucks}`, e.x, e.y, 'info'); }
       }
       this.ev('die', { type: e.type, bld: e.kind === 'bld', x: e.x, y: e.y, r: e.r, w: e.w, h: e.h, owner: e.owner, air: !!e.def.air, bio: e.def.tags.includes('bio'), living: !!K.FACTIONS[e.def.faction].living });
+    }
+    // Take a unit off the map without anyone having destroyed it.
+    remove(u) { this.ents.delete(u.id); u.dead = true; this.units.splice(this.units.indexOf(u), 1); }
+    // Whether a mission lets the player have this building or unit.
+    offers(pid, id) {
+      const m = this.mode, d = K.UNITS[id] || K.BUILDINGS[id]; if (pid || !m.roles) return true;
+      return d.bld ? m.roles.includes(d.role) : !d.req || m.roles.includes(K.BUILDINGS[d.req].role);
+    }
+    // Has the player reached the goal of a mission, or failed it?
+    judge() {
+      const m = this.mode, g = m.goal, foe = this.players[1], k = this.trucks;
+      if (m.waves && !this.blds.some((b) => !b.owner && b.def.drop)) return this.end(1, 'core');
+      if (g) {
+        if (g.waves ? this.wave && this.wave.beaten >= g.waves : g.hold ? this.time >= g.hold : g.ore ? this.players[0].stats.ore >= g.ore : g.trucks ? k && k.hit >= g.trucks : !this.ents.has(foe.core)) return this.end(0, 'goal');
+        if (g.trucks && k && k.of - k.away < g.trucks) return this.end(1, 'trucks');
+      }
+      if (m.limit && this.time >= m.limit) this.end(1, 'time');
     }
     // Work out where bloom has spread and which buildings have power.
     updGround() {
@@ -164,6 +182,7 @@
     }
     canPlace(pid, type, tx, ty) {
       const d = K.BUILDINGS[type], seen = this.players[pid].seen;
+      if (!this.offers(pid, type)) return false;
       if (!this.siteOk(pid, d, tx, ty)) return false;
       if (tx < 0 || ty < 0 || tx + d.w > N || ty + d.h > N) return false;
       if (d.onGas) return this.res.some((r) => r.type === 'gas' && r.tx === tx && r.ty === ty && !r.ext && seen[ty * N + tx]);
@@ -283,7 +302,7 @@
           // With several buildings selected, use the one with the shortest queue.
           const d = K.UNITS[c.type];
           const t = sel.filter((e) => e.kind === 'bld' && e.done && e.def.trains && e.def.trains.includes(c.type)).sort((p, q) => p.queue.length - q.queue.length)[0];
-          if (!t) break;
+          if (!t || !this.offers(pid, c.type)) break;
           if (d.req && !this.has(pid, d.req)) { this.say(pid, 'Requires: ' + K.BUILDINGS[d.req].name); break; }
           if (t.queue.length >= 5) { this.say(pid, 'Queue is full'); break; }
           const cost = this.cost(pid, 'unit', c.type);
@@ -809,6 +828,7 @@
         }
       };
       for (const u of this.units) mark(u, u.def.sight);
+      for (const u of this.units) if (u.cargo === 'truck') mark({ owner: 0, x: u.x, y: u.y }, 2); // trucks can always be seen
       for (const b of this.blds) mark(b, b.done ? b.def.sight : 4);
       // Remember enemy buildings where they were last seen.
       // A side that can never rebuild has its last buildings shown, so nobody has to hunt for them.
@@ -840,7 +860,7 @@
       this.updShots();
       this.collide();
       for (const p of this.players) if (p.alive && !this.blds.some((b) => b.owner === p.id)) p.alive = false;
-      if (this.mode.waves) { if (!this.blds.some((b) => !b.owner && b.def.drop)) this.end(1, 'core'); return; }
+      if (this.mode.waves || this.mode.id) { this.judge(); if (this.mode.waves || this.winner !== null) return; }
       const left = this.players.filter((p) => p.alive);
       if (left.length < 2) this.end(left.length ? left[0].id : -1, 'all');
     }
