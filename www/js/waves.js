@@ -1,16 +1,16 @@
 // The attackers in a survival match. They have no base: each wave arrives where the enemy base would be.
 (function (K) {
   const T = K.TILE, hyp = Math.hypot;
-  const FIRST = 60, GAP = 20, LONGEST = 60; // seconds: before the first wave, after a wave is beaten, and between waves at most
+  const FIRST = 60, GAP = 25, LONGEST = 75; // seconds: before the first wave, after a wave is beaten, and between waves at most
   const SIZE = { easy: 0.65, normal: 1, hard: 1.4 };
 
   K.Waves = class {
     constructor(sim, level) {
-      this.sim = sim; this.size = SIZE[level]; this.p = sim.players[1]; this.at = this.p.start; this.think = 0;
+      this.sim = sim; this.size = SIZE[level] * (sim.mode.size || 1); this.p = sim.players[1]; this.at = this.p.start; this.think = 0;
       sim.wave = { n: 0, next: FIRST, beaten: 0, left: 0 }; // n: latest wave, next: when the following one comes
     }
     // What wave n is worth, in ore and gas.
-    worth(n) { return (130 + 70 * n + 28 * n * n) * this.size; }
+    worth(n) { return (120 + 95 * n + 14 * n * n) * this.size; }
     // Which units come: soldiers first, then vehicles from wave 3 and flyers from wave 5. Every fifth wave is led by the biggest.
     pick(n) {
       const s = this.sim, mix = this.p.f.mix, U = K.UNITS, out = [], cost = (t) => (U[t].ore + U[t].gas) / (U[t].count || 1), add = (t) => { for (let i = 0; i < (U[t].count || 1); i++) out.push(t); left -= U[t].ore + U[t].gas; };
@@ -26,7 +26,8 @@
     }
     send() {
       const s = this.sim, w = s.wave, n = ++w.n, l = this.pick(n), c = this.at, cx = (c.tx + 2) * T, cy = (c.ty + 1.5) * T;
-      this.p.up.weapons = Math.min(3, Math.floor((n - 1) / 5)); this.p.up.plating = Math.min(3, Math.floor((n - 1) / 6));
+      // Numbers stop at about 60, so better weapons and armor keep the waves growing for ever.
+      this.p.up.weapons = Math.floor((n - 1) / 5); this.p.up.plating = Math.floor((n - 1) / 6);
       l.forEach((t, i) => { const r = 14 * Math.sqrt(i) * 1.6, x = cx + Math.cos(i * 2.4) * r, y = cy + Math.sin(i * 2.4) * r, q = K.UNITS[t].air ? { x, y } : s.nav.nearestFree(x, y); s.addUnit(1, t, q.x, q.y); });
       const names = [...new Set(l)].map((t) => K.UNITS[t].name + (l.filter((q) => q === t).length > 1 ? 's' : '')), many = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) : names[0];
       s.say(0, `Wave ${n}: ${many}`, cx, cy, 'wave'); w.next = s.time + LONGEST; w.fresh = true;
