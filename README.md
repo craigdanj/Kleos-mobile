@@ -1,6 +1,6 @@
-# Kleos Mobile
+# Kleos
 
-A short real-time strategy game for Android phones, held sideways. It shares its engine, three races and artwork with Kleos, the browser game, but has its own smaller maps, faster pacing and touch controls. A match takes about 10 minutes, against the computer.
+A short real-time strategy game for Android phones, held sideways. It shares its engine, three races and artwork with the original browser game, but has its own smaller maps, faster pacing and touch controls. A match takes about 10 minutes, against the computer.
 
 ## Playing
 
