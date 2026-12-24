@@ -34,7 +34,8 @@
         [`Take a second base with a new ${nm('core')}`, () => sim.blds.filter((b) => b.owner === ME && b.def.role === 'core').length > 1],
       ];
       if (sim.wave) this.tips = [['Waves march on your nearest building. Build up before the first one comes', () => sim.wave.n > 0], this.tips[2], this.tips[3]];
-      $('wavew').hidden = !sim.wave; this.R.center(c.x + 50, c.y - 20); this.hud();
+      if (sim.mode.id) this.tips = [[sim.mode.brief, () => sim.time > 16], [sim.mode.tip, () => sim.time > 60]];
+      $('wavew').hidden = !K.goalText(sim); this.R.center(c.x + 50, c.y - 20); this.hud();
     }
     icon(type, team = 0) { const k = type + team; let u = this.icons.get(k); if (!u) { u = K.icon(type, team, 48).toDataURL(); this.icons.set(k, u); } return u; }
     army() { return this.sim.units.filter((u) => u.owner === ME && !u.def.worker && !u.def.life); }
@@ -225,7 +226,7 @@
     openDrawer() { this.drawer = true; this.drSig = ''; document.body.classList.add('drawer'); this.drawDrawer(); }
     closeDrawer() { this.drawer = false; document.body.classList.remove('drawer'); }
     drawDrawer() {
-      const s = this.sim, p = s.players[ME], l = K.ROLES.map((r) => K.BUILDINGS[this.f.b[r]]);
+      const s = this.sim, p = s.players[ME], l = K.ROLES.map((r) => K.BUILDINGS[this.f.b[r]]).filter((d) => s.offers(ME, d.id));
       const sig = l.map((d) => (d.req && !s.has(ME, d.req) ? 'x' : p.ore < d.ore || p.gas < d.gas ? '$' : '-')).join(''); if (sig === this.drSig) return; this.drSig = sig;
       const top = $('list').scrollTop;
       $('list').innerHTML = l.map((d, i) => `<div data-b="${d.id}" ${sig[i] === 'x' ? `data-no="Requires: ${K.BUILDINGS[d.req].name}"` : ''} class="${sig[i] === 'x' ? 'no' : sig[i] === '$' ? 'poor' : ''}"><img src="${this.icon(d.id)}" alt=""><span><b>${d.name}</b>${sig[i] === 'x' ? `<em>Needs ${K.BUILDINGS[d.req].name}</em>` : price(d)}</span></div>`).join('');
@@ -239,7 +240,7 @@
       if (b) {
         if (b.owner !== ME) { this.bsel = 0; return out; }
         if (!b.done) return [{ g: 'cancel', name: 'Cancel', act: () => this.cmd({ c: 'cancel', ids: [b.id] }, null) }];
-        for (const t of b.def.trains || []) {
+        for (const t of b.def.trains || []) if (s.offers(ME, t)) {
           const d = K.UNITS[t], n = b.queue.filter((q) => q.type === t).length;
           if (d.worker) out.push({ type: t, name: d.name, cost: d, n, act: () => this.cmd({ c: 'train', ids: [b.id], type: t }, null) }, { g: 'auto', name: this.autoWorkers ? 'Auto on' : 'Auto off', on: this.autoWorkers, act: () => { this.autoWorkers = !this.autoWorkers; } });
           else out.push({ type: t, name: d.name, cost: d, n, rep: b.repeat === t, no: d.req && !s.has(ME, d.req) && 'Requires: ' + K.BUILDINGS[d.req].name, act: () => { if (b.repeat === t) b.repeat = null; else { this.cmd({ c: 'train', ids: [b.id], type: t }, null); if (!this.met.has(t)) { this.met.add(t); this.message(`${d.name}: ${d.desc}`); } } }, hold: () => { b.repeat = b.repeat === t ? null : t; this.message(b.repeat ? `${d.name}s will keep coming` : 'Repeat off'); } });
@@ -272,8 +273,8 @@
 
     // ---- panels ----
     hud() {
-      const s = this.sim, p = s.players[ME], m = Math.floor(s.time / 60), se = Math.floor(s.time % 60), w = s.wave;
-      if (w) { const q = Math.max(0, Math.ceil(w.next - s.time)); $('waven').textContent = w.n ? 'Wave ' + w.n : 'First wave'; $('wavet').textContent = `${w.n ? 'next ' : ''}${Math.floor(q / 60)}:${String(q % 60).padStart(2, '0')}`; $('wavew').classList.toggle('low', q <= 5); }
+      const s = this.sim, p = s.players[ME], m = Math.floor(s.time / 60), se = Math.floor(s.time % 60); // and what the match is about
+      const goal = K.goalText(s); if (goal) { $('waven').textContent = goal[0]; $('wavet').textContent = goal[1]; $('wavew').classList.toggle('low', !!goal[2]); }
       $('ore').textContent = Math.floor(p.ore); $('gas').textContent = Math.floor(p.gas); $('sup').textContent = Math.ceil(p.supply) + '/' + p.cap; $('clock').textContent = m + ':' + String(se).padStart(2, '0');
       $('sup').parentNode.classList.toggle('low', p.supply >= p.cap - 1 && p.cap < K.MAX_SUPPLY);
       const acts = this.acts = this.makeActs(), b = this.building(), poor = (c) => c && (p.ore < c.ore || p.gas < c.gas);

@@ -13,6 +13,7 @@
   const TROOPS = { vanguard: ['trooper', 'trooper', 'trooper', 'trooper'], mycel: ['nipper', 'nipper', 'nipper', 'nipper', 'spitter'], lumen: ['sentinel', 'sentinel'] };
   K.MODES = {
     full: { name: 'Match', note: 'Build a base, raise an army and wipe out the enemy. A match takes about 10 minutes.' },
+    campaign: { name: 'Campaign', note: 'Nine short missions, each with its own goal.' }, // the missions themselves are in missions.js
     survival: {
       name: 'Survival', note: 'Endless waves, and ore that never runs out. Keep building and beat as many as you can.',
       waves: true, endless: true, speed: 1.6, income: 1.3, ore: 400, gas: 150, workers: 10, base: ['depot', 'barracks', 'extractor'], army: TROOPS,

@@ -5,6 +5,9 @@
   const R = new K.Renderer($('view')), ui = new K.UI(R), FOES = { random: { name: 'Random' }, ...K.FACTIONS };
   const { steward, ...LEVELS } = K.LEVELS;
   const opt = { mode: store.get('mode', 'full'), map: store.get('map', 'ember'), level: store.get('level', 'easy'), race: store.get('race', 'vanguard'), foe: store.get('foe', 'random') };
+  const best = () => ({ waves: +store.get('best.waves', 0), time: +store.get('best.time', 0) }), said = (b) => `${b.waves} wave${b.waves === 1 ? '' : 's'} in ${Math.floor(b.time / 60)}:${String(b.time % 60).padStart(2, '0')}`; // survival
+  const done = () => +store.get('missions', 0); // missions are won in order
+  opt.mission = Math.min(K.MISSIONS.length, done() + 1);
   if (!K.MODES[opt.mode]) opt.mode = 'full'; if (!K.MAPS[opt.map]) opt.map = 'ember'; if (!LEVELS[opt.level]) opt.level = 'easy'; if (!K.FACTIONS[opt.race]) opt.race = 'vanguard'; if (!FOES[opt.foe]) opt.foe = 'random';
   const any = () => { const l = Object.keys(K.FACTIONS); return l[Math.random() * l.length | 0]; };
   const screen = (s) => { document.body.dataset.screen = s; };
@@ -22,8 +25,10 @@
     },
     start() {
       this.demo = false; this.paused = false; this.acc = 0; this.over = false;
-      this.sim = new K.Sim({ mode: opt.mode, map: opt.map, seed: 1 + (Math.random() * 1e6 | 0), players: this.players() });
-      this.ais = [this.sim.mode.waves ? new K.Waves(this.sim, opt.level) : new K.AI(this.sim, 1, opt.level)];
+      const m = opt.mode === 'campaign' ? K.MISSIONS[opt.mission - 1] : null, level = m ? m.level : opt.mode === 'survival' ? 'normal' : opt.level; // survival is the same for everyone, so that scores compare
+      const s = this.sim = new K.Sim({ mode: m || opt.mode, map: m ? m.map : opt.map, seed: 1 + (Math.random() * 1e6 | 0), players: m ? [{ name: 'You', faction: m.race }, { name: 'Enemy', faction: m.foe }] : this.players() });
+      this.ais = [s.mode.waves ? new K.Waves(s, level) : new K.AI(s, 1, level)]; if (s.mode.convoy) this.ais.push(new K.Convoy(s));
+      $('goalp').hidden = !m; $('goalp').textContent = m ? m.brief : '';
       R.load(this.sim); R.cam.z = 1.15; screen('game'); R.resize(); ui.start(this.sim);
     },
     pause(on) { if (this.demo || this.over) return; this.paused = on; screen(on ? 'pause' : 'game'); ui.active = !on; ui.touch.clear(); },
@@ -33,11 +38,18 @@
       const [a, b] = this.sim.players.map((p) => p.stats), t = this.sim.time, [you, foe] = this.sim.players.map((p) => p.f.name);
       $('overt').textContent = win ? 'Victory' : 'Defeat';
       let why = '';
-      if (s.wave) {
-        const n = s.wave.beaten, id = 'best.' + opt.level, best = +store.get(id, 0); if (n > best) store.set(id, n);
-        $('overt').textContent = `${n} wave${n === 1 ? '' : 's'} beaten`; why = (n > best ? 'Your best yet on this level. ' : `Your best on this level is ${best}. `); tell();
+      $('again').textContent = 'Play again';
+      const m = s.mode;
+      if (m.id) {
+        $('overt').textContent = win ? 'Mission complete' : 'Mission failed';
+        why = win ? (m.id === K.MISSIONS.length ? 'You have finished the campaign. ' : '') : { core: 'You lost your last main building. ', all: 'You lost every building. ', time: 'Time ran out. ', trucks: 'Too many trucks got away. ' }[s.how] || '';
+        if (win && m.id > done()) store.set('missions', m.id);
+        const more = win && m.id < K.MISSIONS.length; $('again').textContent = more ? 'Next mission' : win ? 'Play again' : 'Try again'; if (more) opt.mission = m.id + 1; missions();
+      } else if (s.wave) {
+        const n = s.wave.beaten, was = best(), top = n > was.waves || (n === was.waves && t > was.time); if (top) { store.set('best.waves', n); store.set('best.time', Math.floor(t)); }
+        $('overt').textContent = `${n} wave${n === 1 ? '' : 's'} beaten`; why = top ? (was.time ? `New best, up from ${said(was)}. ` : 'Your first score to beat. ') : `Your best is ${said(was)}. `; tell();
       }
-      $('overs').textContent = `${why}${you} against ${foe}, ${LEVELS[opt.level].name}, ${Math.floor(t / 60)} min ${Math.floor(t % 60)} s`;
+      $('overs').textContent = `${why}${you} against ${foe}, ${m.id ? m.name : s.wave ? K.MAPS[opt.map].name : LEVELS[opt.level].name}, ${Math.floor(t / 60)} min ${Math.floor(t % 60)} s`;
       $('stats').innerHTML = '<tr><td></td><th>You</th><th>Enemy</th></tr>' + [['Ore mined', 'ore'], ['Units trained', 'made'], ['Units destroyed', 'killed'], ['Buildings destroyed', 'razed']].filter(([, k]) => !s.wave || k === 'killed').map(([n, k]) => `<tr><th>${n}</th><td>${Math.round(a[k]).toLocaleString()}</td><td>${Math.round(b[k]).toLocaleString()}</td></tr>`).join('');
     },
   };
@@ -75,11 +87,17 @@
   }
 
   // ---- menus ----
-  const tell = () => { const best = +store.get('best.' + opt.level, 0); $('moden').textContent = K.MODES[opt.mode].note + (opt.mode === 'survival' && best ? ` Best on ${LEVELS[opt.level].name}: ${best}.` : ''); $('racen').textContent = K.FACTIONS[opt.race].note; $('leveln').textContent = (K.MODES[opt.mode].levels || {})[opt.level] || LEVELS[opt.level].note; $('mapn').textContent = K.MAPS[opt.map].note; };
+  const tell = () => { document.body.dataset.mode = opt.mode; $('moden').textContent = K.MODES[opt.mode].note + (opt.mode === 'survival' && best().time ? ` Best: ${said(best())}.` : ''); $('racen').textContent = K.FACTIONS[opt.race].note; $('leveln').textContent = LEVELS[opt.level].note; $('mapn').textContent = K.MAPS[opt.map].note; };
   const choices = (id, src, key) => {
     $(id).innerHTML = Object.entries(src).map(([k, v]) => `<label><input type="radio" name="${key}" value="${k}" ${opt[key] === k ? 'checked' : ''}><b>${v.name}</b></label>`).join('');
     $(id).addEventListener('change', (e) => { opt[key] = e.target.value; store.set(key, e.target.value); tell(); if (key === 'map') setTimeout(() => game.attract(), 60); });
   };
+  const missions = () => {
+    const n = done(), l = K.MISSIONS;
+    $('missions').innerHTML = l.map((m) => `<label><input type="radio" name="mission" value="${m.id}" ${m.id === opt.mission ? 'checked' : ''} ${m.id > n + 1 ? 'disabled' : ''}><i>${m.id <= n ? '✓' : m.id}</i><b>${m.name}</b></label>`).join('');
+    const m = l[opt.mission - 1]; $('campn').textContent = `${n} of ${l.length} done`; $('mname').textContent = `${m.id}. ${m.name}`; $('mwho').textContent = `${K.FACTIONS[m.race].name} against ${K.FACTIONS[m.foe].name} on ${K.MAPS[m.map].name}`; $('mbrief').textContent = m.brief;
+  };
+  $('missions').addEventListener('change', (e) => { opt.mission = +e.target.value; missions(); }); missions();
   // Small previews: rock, ore and where both sides start.
   const preview = (id) => {
     const m = K.makeMap(id), c = K.canvas(K.N, K.N), g = c.getContext('2d'), d = m.def, put = (r, col, e = 0) => { g.fillStyle = col; g.fillRect(r.tx - e, r.ty - e, r.w + 2 * e, r.h + 2 * e); };
