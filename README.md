@@ -10,6 +10,14 @@ A short real-time strategy game for Android phones, held sideways. It shares its
 - **Workers:** they mine and repair by themselves. To choose for one, tap it and press Ore, Gas or Repair, or tap an ore patch, a gas building or something damaged. It keeps that job until the ore or gas runs out. Mycel workers can't repair.
 - **Look around:** drag with one finger, pinch to zoom, or tap the minimap.
 
+Each race has nine fighting or support units and ten kinds of building. The newest:
+
+- **Vanguard:** the Scorcher's flames burn groups of light units. The Repair Bay mends vehicles, aircraft and buildings near it, and unlocks the Tug, a flying repairer. The Howitzer is a gun with a very long reach.
+- **Mycel:** the Webber slows what it hits, on the ground or in the air. The Nursery hatches units 25% faster and unlocks the Brooder, which fires eggs that hatch into short-lived biters. The Lasher crushes and slows whatever comes close.
+- **Lumen:** the Reaver is a fast raider that refills its shield by attacking. The Aegis Spire restores shields near it and unlocks the Helion, a bomber. The Obelisk's lightning jumps between enemies.
+
+A line about each building shows while you place it, and about each unit the first time you train it.
+
 There are six maps. On Golden Crater, the golden ore in the middle pays 60% more.
 
 New workers are trained for you. The switch for that is on your main building.
