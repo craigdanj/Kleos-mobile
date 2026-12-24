@@ -173,7 +173,7 @@
   I.expect = function (factions) {
     // Forget the pictures of races that are not playing.
     for (const [name, s] of sheets) if (s.race && !factions.includes(s.race)) { s.c.width = s.c.height = 0; sheets.delete(name); if (job && job.s === s) job = null; }
-    queue.length = 0; for (const [team, f] of factions.entries()) for (const d of [...Object.values(K.UNITS), ...Object.values(K.BUILDINGS)]) if (d.faction === f) { for (let p = 0; p < (K.POSES[d.id] || 1); p++) queue.push([d, team, 'body', p]); if (MODELS[d.id + ':top']) queue.push([d, team, 'top', 0]); }
+    queue.length = 0; for (const [team, f] of factions.entries()) for (const d of [...Object.values(K.UNITS), ...Object.values(K.BUILDINGS)]) if (d.faction === f && !d.extra) { for (let p = 0; p < (K.POSES[d.id] || 1); p++) queue.push([d, team, 'body', p]); if (MODELS[d.id + ':top']) queue.push([d, team, 'top', 0]); }
     queue.sort((a, b) => cost(a) - cost(b)); // cheap early things first
   };
   const cost = ([d, team, , p]) => team * 60 + d.ore + d.gas * 2 + (d.worker ? -500 : 0) + p * 5 + (d.siege && p ? 300 : 0);

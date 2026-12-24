@@ -52,6 +52,10 @@
       tags: ['light', 'mech'], w: { dmg: 7, bonus: 6, vs: 'light', cd: 0.7, range: 2.6, ground: true, fx: 'flame', splash: 34 },
       desc: 'Flamethrower. Burns whole groups of light targets, but only at close range.',
     },
+    hauler: { // the trucks of convoy missions
+      name: 'Truck', hp: 230, armor: 1, r: 14, speed: 48, sight: 5, ore: 0, gas: 0, supply: 0, time: 1, extra: true,
+      tags: ['armored', 'mech'], desc: 'Carries supplies. Unarmed.',
+    },
     tug: {
       name: 'Tug', hp: 95, armor: 0, r: 13, speed: 112, sight: 9, ore: 100, gas: 50, supply: 1.5, time: 20, key: 'U', req: 'station',
       tags: ['light', 'mech'], air: true, heal: { rate: 8, range: 2.8, tag: 'mech' },
