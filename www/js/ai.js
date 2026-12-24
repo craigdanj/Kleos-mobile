@@ -11,8 +11,9 @@
 
   K.AI = class {
     constructor(sim, pid, level) {
-      this.sim = sim; this.pid = pid; this.lv = K.LEVELS[level];
-      this.p = sim.players[pid]; this.f = this.p.f; this.p.income = this.lv.income;
+      this.sim = sim; this.pid = pid; this.lv = { ...K.LEVELS[level] };
+      if (sim.mode.waves) this.lv.firstAttack = 1e9; // nothing to attack
+      this.p = sim.players[pid]; this.f = this.p.f; this.p.income = this.lv.income * (sim.mode.income || 1);
       this.next = 0.2; this.wave = this.lv.wave; this.attackers = new Set(); this.lastAttack = 0;
       const e = sim.players[1 - pid].start, s = this.p.start;
       // Gather the army outside the ramp, between home and the first expansion.

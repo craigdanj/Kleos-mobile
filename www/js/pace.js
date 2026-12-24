@@ -9,6 +9,16 @@
   for (const d of Object.values(K.UPGRADES)) { d.time = d.time.map((t) => Math.round(t * 0.6)); }
   // Short matches suit the Lumen's few strong units, so they are a little weaker here.
   for (const d of Object.values(K.UNITS)) if (d.faction === 'lumen' && !d.worker) { d.sh = Math.round(d.sh * SHIELD); if (d.w) d.w.dmg = Math.round(d.w.dmg * FORCE * 10) / 10; }
+  // What kind of match it is. The settings are read by the match itself, the computer player and the menus.
+  const TROOPS = { vanguard: ['trooper', 'trooper', 'trooper', 'trooper'], mycel: ['nipper', 'nipper', 'nipper', 'nipper', 'spitter'], lumen: ['sentinel', 'sentinel'] };
+  K.MODES = {
+    full: { name: 'Match', note: 'Build a base, raise an army and wipe out the enemy. A match takes about 10 minutes.' },
+    survival: {
+      name: 'Survival', note: 'Hold your base against waves that keep growing. How many can you beat?',
+      waves: true, speed: 1.6, income: 1.3, ore: 400, gas: 150, workers: 10, base: ['depot', 'barracks', 'extractor'], army: TROOPS,
+      levels: { easy: 'Smaller waves. A good place to start.', normal: 'Waves grow at full strength.', hard: 'Waves are 40% bigger.' },
+    },
+  };
   K.LEVELS = {
     easy: { name: 'Recruit', think: 1.4, workers: 14, wave: 8, grow: 3, firstAttack: 170, income: 0.7 * INCOME, bases: 1, army: 20, queue: 1, note: 'Small army, attacks late, mines 30% less.' },
     normal: { name: 'Veteran', think: 0.8, workers: 22, wave: 16, grow: 6, firstAttack: 130, income: INCOME, bases: 2, army: 999, queue: 1, note: 'Plays by the same rules as you.' },

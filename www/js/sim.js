@@ -10,14 +10,15 @@
   K.rectDist = rectDist;
 
   K.Sim = class {
-    constructor({ map, players, seed = 1 }) {
+    constructor({ map, players, seed = 1, mode = 'full' }) {
+      this.mode = typeof mode === 'string' ? K.MODES[mode] : mode; this.haste = this.mode.speed || 1; this.how = ''; // how: what ended the match
       this.map = K.makeMap(map);
       this.nav = new K.Nav(this.map.wall);
       this.tick = 0; this.time = 0; this.nextId = 1; this.seed = seed;
       this.ents = new Map(); this.units = []; this.blds = []; this.res = []; this.shots = [];
       this.events = []; this.winner = null;
       this.players = players.map((p, id) => ({
-        id, ore: K.START_ORE, gas: 0, supply: 0, cap: 0, income: 1, faction: 'vanguard', up: Object.fromEntries(Object.keys(K.UPGRADES).map((k) => [k, 0])),
+        id, ore: this.mode.ore || K.START_ORE, gas: this.mode.gas || 0, supply: 0, cap: 0, income: 1, faction: 'vanguard', up: Object.fromEntries(Object.keys(K.UPGRADES).map((k) => [k, 0])),
         vis: new Uint8Array(N * N), seen: new Uint8Array(N * N), ghosts: new Map(), alive: true,
         stats: { ore: 0, gas: 0, made: 0, lost: 0, killed: 0, built: 0, razed: 0 }, ...p,
       }));
@@ -28,11 +29,35 @@
       for (const p of this.players) {
         const b = this.map.bases.find((q) => q.main && q.side === p.id);
         p.start = b; p.f = K.FACTIONS[p.faction]; if (p.f.bloom) p.bloom = new Uint8Array(N * N);
+        if (this.mode.waves && p.id) continue; // the attackers have no base
         const core = this.addBld(p.id, p.f.b.core, b.tx, b.ty, true);
-        for (let i = 0; i < 8; i++) this.spawn(core, p.f.worker, true);
+        p.core = core.id;
+        for (let i = 0; i < (this.mode.workers || 8); i++) this.spawn(core, p.f.worker, true);
       }
       this.updSupply(); this.updVision();
+      if (this.mode.base) for (const p of this.players) if (p.core) this.settle(p);
     }
+    // Some modes open with a few buildings and soldiers already there.
+    settle(p) {
+      const c = this.get(p.core), front = Math.atan2(N * T / 2 - c.y, N * T / 2 - c.x);
+      for (const role of this.mode.base) { const at = this.spot(p.id, p.f.b[role], c, front); if (at) this.addBld(p.id, p.f.b[role], at.tx, at.ty, true); this.updVision(); }
+      const g = this.nav.nearestFree(c.x + Math.cos(front) * 190, c.y + Math.sin(front) * 190);
+      this.mode.army[p.faction].forEach((t, i) => { const q = this.nav.nearestFree(g.x + (i % 3 - 1) * 30, g.y + (i / 3 | 0) * 30); this.addUnit(p.id, t, q.x, q.y); });
+      this.updSupply(); this.updVision();
+    }
+    // The nearest good place round a core, trying the side facing the front first so that both sides get the same.
+    spot(pid, type, c, front) {
+      const d = K.BUILDINGS[type], ore = this.res.filter((r) => hyp(r.x - c.x, r.y - c.y) < 500);
+      if (d.onGas) return ore.filter((r) => r.type === 'gas' && this.canPlace(pid, type, r.tx, r.ty)).sort((a, b) => hyp(a.x - c.x, a.y - c.y) - hyp(b.x - c.x, b.y - c.y))[0];
+      for (let r = 5; r < 13; r += 0.5) for (let k = 0; k < 24; k++) {
+        const a = front + Math.ceil(k / 2) * (k % 2 ? 1 : -1) * Math.PI / 12, x = c.x + Math.cos(a) * r * T, y = c.y + Math.sin(a) * r * T, tx = Math.round(x / T - d.w / 2), ty = Math.round(y / T - d.h / 2);
+        if (!this.canPlace(pid, type, tx, ty) || ore.some((q) => hyp(q.x - x, q.y - y) < 125 + d.w * 12 || hyp((q.x + c.x) / 2 - x, (q.y + c.y) / 2 - y) < 80 + d.w * 8)) continue;
+        let lane = true; for (let j = ty - 1; j <= ty + d.h; j++) for (let i = tx - 1; i <= tx + d.w; i++) if (!this.nav.free(i, j)) lane = false;
+        if (lane) return { tx, ty };
+      }
+      return null;
+    }
+    end(winner, how) { this.winner = winner; this.how = how; this.ev('over', { winner }); }
     rnd() { this.seed = (this.seed * 1664525 + 1013904223) >>> 0; return this.seed / 4294967296; }
     get(id) { return this.ents.get(id); }
     ev(e, d) { this.events.push({ e, ...d }); }
@@ -600,7 +625,7 @@
     }
     // One tick of building work. True once finished.
     raise(b) {
-      b.prog += DT / b.def.time; b.hp = Math.min(b.max, b.hp + b.max * 0.9 * DT / b.def.time); b.sh = Math.min(b.shMax, b.sh + b.shMax * DT / b.def.time);
+      const k = DT * this.haste / b.def.time; b.prog += k; b.hp = Math.min(b.max, b.hp + b.max * 0.9 * k); b.sh = Math.min(b.shMax, b.sh + b.shMax * k);
       if (b.prog < 1) return false;
       b.prog = 1; b.done = true; b.builder = 0;
       if (b.def.bloom) b.spread = 2;
@@ -702,7 +727,7 @@
         if (p.supply + s > p.cap) { if (!b.capMsg) { b.capMsg = true; this.say(b.owner, p.cap >= K.MAX_SUPPLY ? 'Army is at maximum size' : `Build more ${K.BUILDINGS[p.f.b.depot].name}s`, b.x, b.y); } return; }
         q.on = true; b.capMsg = false; p.supply += s;
       }
-      q.t += DT * (q.k === 'unit' && p.f.living && this.blds.some((x) => x.owner === b.owner && x.done && x.def.haste) ? K.BUILDINGS[p.f.b.support].haste : 1);
+      q.t += DT * this.haste * (q.k === 'unit' && p.f.living && this.blds.some((x) => x.owner === b.owner && x.done && x.def.haste) ? K.BUILDINGS[p.f.b.support].haste : 1);
       if (q.t < q.time) return;
       b.queue.shift();
       if (q.k === 'unit') for (let i = 0; i < (K.UNITS[q.type].count || 1); i++) this.spawn(b, q.type);
@@ -788,16 +813,18 @@
       // Remember enemy buildings where they were last seen.
       // A side that can never rebuild has its last buildings shown, so nobody has to hunt for them.
       for (const p of this.players) {
-        const lost = !this.blds.some((b) => b.owner === p.id && b.def.drop) && !this.units.some((u) => u.owner === p.id && u.def.worker);
+        const lost = !(this.mode.waves && p.id) && !this.blds.some((b) => b.owner === p.id && b.def.drop) && !this.units.some((u) => u.owner === p.id && u.def.worker);
         if (lost && !p.exposed) for (const q of this.players) this.say(q.id, q === p ? 'You have no core or workers left. Your buildings are revealed' : 'Remaining enemy buildings revealed', undefined, undefined, 'info');
         p.exposed = lost;
       }
       for (const p of this.players) {
         for (const b of this.blds) if (b.owner !== p.id && (this.players[b.owner].exposed || this.canSee(p.id, b)))
-          p.ghosts.set(b.id, { id: b.id, kind: 'bld', type: b.type, def: b.def, owner: b.owner, tx: b.tx, ty: b.ty, w: b.w, h: b.h, x: b.x, y: b.y, prog: b.prog, done: b.done, hp: b.hp, max: b.max, sh: b.sh, shMax: b.shMax, spread: b.spread, powered: b.powered, r: b.r, aim: b.aim, queue: [], ghost: true });
+          p.ghosts.set(b.id, this.ghost(b));
         for (const [id, g] of p.ghosts) if (!this.ents.has(id) && this.canSee(p.id, g)) p.ghosts.delete(id);
       }
     }
+    // How a building is remembered once out of sight.
+    ghost(b) { return { id: b.id, kind: 'bld', type: b.type, def: b.def, owner: b.owner, tx: b.tx, ty: b.ty, w: b.w, h: b.h, x: b.x, y: b.y, prog: b.prog, done: b.done, hp: b.hp, max: b.max, sh: b.sh, shMax: b.shMax, spread: b.spread, powered: b.powered, r: b.r, aim: b.aim, queue: [], ghost: true }; }
     step() {
       if (this.winner !== null) return;
       this.tick++; this.time += DT;
@@ -813,8 +840,9 @@
       this.updShots();
       this.collide();
       for (const p of this.players) if (p.alive && !this.blds.some((b) => b.owner === p.id)) p.alive = false;
+      if (this.mode.waves) { if (!this.blds.some((b) => !b.owner && b.def.drop)) this.end(1, 'core'); return; }
       const left = this.players.filter((p) => p.alive);
-      if (left.length < 2) { this.winner = left.length ? left[0].id : -1; this.ev('over', { winner: this.winner }); }
+      if (left.length < 2) this.end(left.length ? left[0].id : -1, 'all');
     }
   };
 })(globalThis.K);
