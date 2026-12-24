@@ -108,8 +108,8 @@
     overdrive: { name: 'Overdrive', max: 1, ore: [100], gas: [100], time: [50], key: 'O', desc: 'Troopers can spend 10 HP to move and fire 50% faster for 9 seconds.' },
   };
 
-  // Buildings fill the same eight roles in every faction, so the AI, the hotkeys and the goals work for all of them.
-  K.ROLES = ['core', 'depot', 'extractor', 'barracks', 'forge', 'factory', 'starport', 'turret'];
+  // Buildings fill the same ten roles in every faction, so the AI, the hotkeys and the goals work for all of them.
+  K.ROLES = ['core', 'depot', 'extractor', 'barracks', 'forge', 'factory', 'starport', 'turret', 'bulwark', 'support'];
   K.FACTIONS = {};
   // f.b maps each role to a building id. f.build says how buildings go up:
   // 'hand' (a worker stays and builds), 'morph' (the worker becomes the building) or 'warp' (it finishes by itself).

@@ -22,7 +22,7 @@
     start(sim) {
       this.sim = sim; this.f = sim.players[ME].f; this.squads = new Set([0]); this.bsel = this.wsel = 0; this.mode = null; this.ghost = null; this.plans = []; this.touch.clear(); this.pings = [];
       this.sig = this.sqSig = this.drSig = this.topSig = ''; this.fast = 0; this.slow = 0; this.autoWorkers = true; this.active = true; this.alertAt = null; $('log').innerHTML = ''; this.closeDrawer();
-      this.steward = new K.AI(sim, ME, 'steward');
+      this.steward = new K.AI(sim, ME, 'steward'); this.met = new Set(); // units already explained
       const c = sim.blds.find((b) => b.owner === ME), a = Math.atan2(W / 2 - c.y, W / 2 - c.x);
       const h = sim.nav.nearestFree(c.x + Math.cos(a) * 190, c.y + Math.sin(a) * 190); this.home = { x: h.x, y: h.y };
       const f = this.f, nm = (r) => K.BUILDINGS[f.b[r]].name, own = (r) => sim.has(ME, f.b[r]);
@@ -36,7 +36,7 @@
       this.R.center(c.x + 50, c.y - 20); this.hud();
     }
     icon(type, team = 0) { const k = type + team; let u = this.icons.get(k); if (!u) { u = K.icon(type, team, 48).toDataURL(); this.icons.set(k, u); } return u; }
-    army() { return this.sim.units.filter((u) => u.owner === ME && !u.def.worker); }
+    army() { return this.sim.units.filter((u) => u.owner === ME && !u.def.worker && !u.def.life); }
     inSquad(n) { return this.army().filter((u) => (u.squad || 0) === n); }
     chosen() { return this.bsel || this.wsel ? [] : this.army().filter((u) => this.squads.has(u.squad || 0)); }
     building() { const b = this.bsel && this.sim.get(this.bsel); if (!b) this.bsel = 0; return b || null; }
@@ -241,7 +241,7 @@
         for (const t of b.def.trains || []) {
           const d = K.UNITS[t], n = b.queue.filter((q) => q.type === t).length;
           if (d.worker) out.push({ type: t, name: d.name, cost: d, n, act: () => this.cmd({ c: 'train', ids: [b.id], type: t }, null) }, { g: 'auto', name: this.autoWorkers ? 'Auto on' : 'Auto off', on: this.autoWorkers, act: () => { this.autoWorkers = !this.autoWorkers; } });
-          else out.push({ type: t, name: d.name, cost: d, n, rep: b.repeat === t, no: d.req && !s.has(ME, d.req) && 'Requires: ' + K.BUILDINGS[d.req].name, act: () => { if (b.repeat === t) b.repeat = null; else this.cmd({ c: 'train', ids: [b.id], type: t }, null); }, hold: () => { b.repeat = b.repeat === t ? null : t; this.message(b.repeat ? `${d.name}s will keep coming` : 'Repeat off'); } });
+          else out.push({ type: t, name: d.name, cost: d, n, rep: b.repeat === t, no: d.req && !s.has(ME, d.req) && 'Requires: ' + K.BUILDINGS[d.req].name, act: () => { if (b.repeat === t) b.repeat = null; else { this.cmd({ c: 'train', ids: [b.id], type: t }, null); if (!this.met.has(t)) { this.met.add(t); this.message(`${d.name}: ${d.desc}`); } } }, hold: () => { b.repeat = b.repeat === t ? null : t; this.message(b.repeat ? `${d.name}s will keep coming` : 'Repeat off'); } });
         }
         for (const t of b.def.research || []) { const d = K.UPGRADES[t], l = p.up[t], top = l >= d.max; out.push({ g: t, name: K.upName(this.f.id, t) + (d.max > 1 && !top ? ' ' + (l + 1) : ''), cost: top ? null : { ore: d.ore[l], gas: d.gas[l] }, on: top, no: top ? 'Fully researched' : s.researching(ME, t) && 'Already in progress', act: () => { this.cmd({ c: 'research', ids: [b.id], type: t }, null); this.message(d.desc); } }); }
         if (b.def.trains && !b.def.drop) out.push({ badge: (b.squad || 0) + 1, name: 'Joins squad', act: () => this.cmd({ c: 'squad', ids: [b.id], n: ((b.squad || 0) + 1) % SQUADS }, null) }, { g: 'rally', name: 'Rally', act: () => { this.mode = 'rally'; } });
@@ -298,7 +298,7 @@
     }
     message(text, kind = 'info', x, y) {
       const log = $('log'); let d = [...log.children].find((n) => n.dataset.k === text);
-      if (!d) { d = document.createElement('div'); d.dataset.k = text; d.textContent = text; log.append(d); } d.className = kind; clearTimeout(d.to); d.to = setTimeout(() => d.remove(), kind === 'alert' ? 5000 : 2400);
+      if (!d) { d = document.createElement('div'); d.dataset.k = text; d.textContent = text; log.append(d); } d.className = kind; clearTimeout(d.to); d.to = setTimeout(() => d.remove(), kind === 'alert' ? 5000 : Math.max(2400, text.length * 60));
       while (log.children.length > 2) log.firstChild.remove();
       if (kind === 'error') K.audio.play('error');
       if (kind === 'alert') { K.audio.play('alert'); buzz([30, 40, 30]); this.alertAt = { x, y, t: this.sim.time }; this.pings.push({ x, y, t: 0 }); }
@@ -322,7 +322,7 @@
       }
       const pl = $('place'); pl.hidden = !g || !!(g.drag && g.drag.carry);
       if (!pl.hidden) { const d = K.BUILDINGS[g.type], x = R.toScreen((g.tx + d.w / 2) * T, (g.ty + d.h / 2) * T).x, y = R.toScreen((g.tx + d.w) * T, (g.ty + d.h) * T).y + 10; pl.style.transform = `translate(${Math.max(70, Math.min(R.w - 70, x)) - 62}px, ${Math.max(6, Math.min(R.h - 62, y))}px)`; $('yes').classList.toggle('no', !g.ok); }
-      const why = $('why'); why.hidden = !g; if (g) { const d = K.BUILDINGS[g.type], t = g.ok ? `${d.name}: drag to adjust, then confirm` : g.why; if (why.textContent !== t) why.textContent = t; why.classList.toggle('bad', !g.ok); }
+      const why = $('why'); why.hidden = !g; if (g) { const d = K.BUILDINGS[g.type], t = g.ok ? `${d.name}: ${d.desc}` : g.why; if (why.textContent !== t) why.textContent = t; why.classList.toggle('bad', !g.ok); }
       this.fast += dt; if (this.fast > 0.1) { this.fast = 0; if (g && !g.drag) this.aimGhost(g.x, g.y); this.hud(); R.drawMini(this.mg, this.mm.width, this.mm.height, this.view(), this.pings); }
     }
     view() { const b = this.building(); return { me: ME, sel: new Set(b ? [b.id] : this.worker() ? [this.worker().inside || this.wsel] : this.chosen().map((u) => u.id)), hover: 0, overlay: (g) => this.overlay(g) }; }
@@ -333,12 +333,12 @@
       if (b && b.rally) { g.setLineDash([6 / z, 5 / z]); g.lineWidth = 1.6 / z; g.strokeStyle = '#d9ffe0'; g.beginPath(); g.moveTo(b.x, b.y); g.lineTo(b.rally.x, b.rally.y); g.stroke(); g.setLineDash([]); R.up(g); const fx = I.x(b.rally.x, b.rally.y), fy = I.y(b.rally.x, b.rally.y); g.fillStyle = '#d9ffe0'; g.beginPath(); g.moveTo(fx, fy); g.lineTo(fx, fy - 26); g.lineTo(fx + 15, fy - 20); g.lineTo(fx + 1.8, fy - 13); g.fill(); R.flat(g); }
       for (const q of this.plans) { const d = K.BUILDINGS[q.type]; stand(q.type, q.tx * T, q.ty * T, 0.45); g.strokeStyle = '#ffe9a8'; g.lineWidth = 1.5 / z; g.setLineDash([5, 4]); g.strokeRect(q.tx * T, q.ty * T, d.w * T, d.h * T); g.setLineDash([]); }
       const range = (x, y, r, c = 'rgba(255,226,160,.7)') => { g.strokeStyle = c; g.lineWidth = 1.8 / z; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); };
-      if (b && b.def.role === 'turret') range(b.x, b.y, b.def.w1.range * T);
+      if (b && (b.def.w1 || b.def.aura)) range(b.x, b.y, (b.def.w1 || b.def.aura).range * T);
       const h = this.ghost; if (!h) return;
       const d = K.BUILDINGS[h.type], x = h.tx * T, y = h.ty * T;
       if (s.needsPower(d) || d.power) for (const q of s.blds) if (q.owner === ME && q.def.power && q.done) { g.fillStyle = 'rgba(143,227,255,.1)'; g.beginPath(); g.arc(q.x, q.y, q.def.power * T, 0, 7); g.fill(); range(q.x, q.y, q.def.power * T, 'rgba(143,227,255,.6)'); }
       if (d.power || d.bloom) range(x + d.w * T / 2, y + d.h * T / 2, (d.power || d.bloom) * T);
-      if (d.w1) range(x + T / 2, y + T / 2, d.w1.range * T);
+      if (d.w1 || d.aura) range(x + d.w * T / 2, y + d.h * T / 2, (d.w1 || d.aura).range * T);
       if (d.onGas) for (const r of s.res) if (r.type === 'gas' && !r.ext) range(r.x, r.y, 44, '#ffe9a8');
       if (d.drop) for (const q of s.map.bases) if (s.canPlace(ME, h.type, q.tx, q.ty)) { g.strokeStyle = '#ffe9a8'; g.lineWidth = 2 / z; g.setLineDash([8, 6]); g.strokeRect(q.tx * T, q.ty * T, 4 * T, 3 * T); g.setLineDash([]); }
       for (let i = 0; i < d.w; i++) for (let j = 0; j < d.h; j++) { g.fillStyle = h.ok ? 'rgba(90,230,120,.34)' : 'rgba(255,60,70,.5)'; g.fillRect(x + i * T + 1, y + j * T + 1, T - 2, T - 2); }
