@@ -141,6 +141,21 @@ const tests = {
     const s = make(), c = s.blds[0], h = s.addBld(0, 'howitzer', c.tx + 7, c.ty, true); s.addUnit(0, 'kestrel', h.x + 250, h.y); run(s, 0.3);
     const far = s.addUnit(1, 'medic', h.x + 300, h.y); assert.equal(s.acquire(h, h.def.w1.range * T), far); s.kill(far); s.addUnit(1, 'medic', h.x + 60, h.y); s.addUnit(1, 'kestrel', h.x + 200, h.y); assert.equal(s.acquire(h, h.def.w1.range * T), null);
   },
+  'survival opens with the same small base for every race, on every map'() {
+    for (const map in K.MAPS) for (const f of Object.keys(K.FACTIONS)) {
+      const s = new K.Sim({ map, seed: 3, mode: 'survival', players: [{ faction: f }, { faction: 'mycel' }] });
+      assert.equal(s.blds.map((b) => b.def.role).sort().join(), 'barracks,core,depot,extractor', map + ' ' + f); assert(s.blds.every((b) => b.powered && b.owner === 0)); assert(s.players[0].supply <= s.players[0].cap); assert(s.units.some((u) => !u.def.worker));
+    }
+  },
+  'waves come on time, grow, reach the base and end the match'() {
+    for (const f of Object.keys(K.FACTIONS)) {
+      const s = new K.Sim({ map: 'hollow', seed: 3, mode: 'survival', players: [{ faction: 'vanguard' }, { faction: f }] }), w = new K.Waves(s, 'normal');
+      for (let i = 0; i < 59 * 30; i++) { s.step(); w.update(); } assert.equal(s.wave.n, 0); for (let i = 0; i < 90; i++) { s.step(); w.update(); } assert.equal(s.wave.n, 1);
+      const ore = s.players[0].ore; for (const u of s.units.slice()) if (u.owner === 1) s.kill(u, 0); for (let i = 0; i < 40; i++) { s.step(); w.update(); } assert.equal(s.wave.beaten, 1); assert(s.players[0].ore > ore + 60); assert(s.wave.next - s.time < 26);
+      for (let n = 1; n < 40; n++) { const l = w.pick(n); assert(l.length && l.length < 75, f + ' wave ' + n); assert(l.some((t) => K.UNITS[t].w)); for (const t of l) assert.equal(K.UNITS[t].faction, f); }
+      assert(w.worth(6) > w.worth(5)); while (s.winner === null && s.time < 1500) { s.step(); w.update(); s.events.length = 0; } assert.equal(s.winner, 1, f + ' never broke through');
+    }
+  },
   'losing every building ends the match'() { const s = make(); s.kill(s.blds.find((b) => b.owner === 1), 0); run(s, 0.1); assert.equal(s.winner, 0); },
 };
 let bad = 0;
