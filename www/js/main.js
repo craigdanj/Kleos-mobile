@@ -4,8 +4,8 @@
   const store = { get(k, d) { try { return localStorage.getItem('kleosm.' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('kleosm.' + k, v); } catch { /* fine */ } } };
   const R = new K.Renderer($('view')), ui = new K.UI(R), FOES = { random: { name: 'Random' }, ...K.FACTIONS };
   const { steward, ...LEVELS } = K.LEVELS;
-  const opt = { map: store.get('map', 'ember'), level: store.get('level', 'easy'), race: store.get('race', 'vanguard'), foe: store.get('foe', 'random') };
-  if (!K.MAPS[opt.map]) opt.map = 'ember'; if (!LEVELS[opt.level]) opt.level = 'easy'; if (!K.FACTIONS[opt.race]) opt.race = 'vanguard'; if (!FOES[opt.foe]) opt.foe = 'random';
+  const opt = { mode: store.get('mode', 'full'), map: store.get('map', 'ember'), level: store.get('level', 'easy'), race: store.get('race', 'vanguard'), foe: store.get('foe', 'random') };
+  if (!K.MODES[opt.mode]) opt.mode = 'full'; if (!K.MAPS[opt.map]) opt.map = 'ember'; if (!LEVELS[opt.level]) opt.level = 'easy'; if (!K.FACTIONS[opt.race]) opt.race = 'vanguard'; if (!FOES[opt.foe]) opt.foe = 'random';
   const any = () => { const l = Object.keys(K.FACTIONS); return l[Math.random() * l.length | 0]; };
   const screen = (s) => { document.body.dataset.screen = s; };
 
@@ -22,16 +22,23 @@
     },
     start() {
       this.demo = false; this.paused = false; this.acc = 0; this.over = false;
-      this.sim = new K.Sim({ map: opt.map, seed: 1 + (Math.random() * 1e6 | 0), players: this.players() });
-      this.ais = [new K.AI(this.sim, 1, opt.level)];
+      this.sim = new K.Sim({ mode: opt.mode, map: opt.map, seed: 1 + (Math.random() * 1e6 | 0), players: this.players() });
+      this.ais = [this.sim.mode.waves ? new K.Waves(this.sim, opt.level) : new K.AI(this.sim, 1, opt.level)];
       R.load(this.sim); R.cam.z = 1.15; screen('game'); R.resize(); ui.start(this.sim);
     },
     pause(on) { if (this.demo || this.over) return; this.paused = on; screen(on ? 'pause' : 'game'); ui.active = !on; ui.touch.clear(); },
-    finish(win) {
+    finish(winner) {
+      const win = winner === 0, s = this.sim;
       this.over = true; ui.active = false; ui.ghost = null; ui.closeDrawer(); for (const id of ['place', 'why']) $(id).hidden = true; screen('over'); K.audio.play(win ? 'win' : 'lose');
       const [a, b] = this.sim.players.map((p) => p.stats), t = this.sim.time, [you, foe] = this.sim.players.map((p) => p.f.name);
-      $('overt').textContent = win ? 'Victory' : 'Defeat'; $('overs').textContent = `${you} against ${foe}, ${LEVELS[opt.level].name}, ${Math.floor(t / 60)} min ${Math.floor(t % 60)} s`;
-      $('stats').innerHTML = '<tr><td></td><th>You</th><th>Enemy</th></tr>' + [['Ore mined', 'ore'], ['Units trained', 'made'], ['Units destroyed', 'killed'], ['Buildings destroyed', 'razed']].map(([n, k]) => `<tr><th>${n}</th><td>${Math.round(a[k]).toLocaleString()}</td><td>${Math.round(b[k]).toLocaleString()}</td></tr>`).join('');
+      $('overt').textContent = win ? 'Victory' : 'Defeat';
+      let why = '';
+      if (s.wave) {
+        const n = s.wave.beaten, id = 'best.' + opt.level, best = +store.get(id, 0); if (n > best) store.set(id, n);
+        $('overt').textContent = `${n} wave${n === 1 ? '' : 's'} beaten`; why = (n > best ? 'Your best yet on this level. ' : `Your best on this level is ${best}. `); tell();
+      }
+      $('overs').textContent = `${why}${you} against ${foe}, ${LEVELS[opt.level].name}, ${Math.floor(t / 60)} min ${Math.floor(t % 60)} s`;
+      $('stats').innerHTML = '<tr><td></td><th>You</th><th>Enemy</th></tr>' + [['Ore mined', 'ore'], ['Units trained', 'made'], ['Units destroyed', 'killed'], ['Buildings destroyed', 'razed']].filter(([, k]) => !s.wave || k === 'killed').map(([n, k]) => `<tr><th>${n}</th><td>${Math.round(a[k]).toLocaleString()}</td><td>${Math.round(b[k]).toLocaleString()}</td></tr>`).join('');
     },
   };
   // Called by the Android app.
@@ -50,7 +57,7 @@
         if (e.e === 'shot') K.audio.play(e.fx, v, pan); else if (e.e === 'hit' && (e.fx === 'siege' || e.fx === 'nova')) K.audio.play('boom', v, pan);
         else if (e.e === 'die') K.audio.play(e.bld && !e.living ? 'collapse' : e.bio || e.living ? 'squish' : 'boom', v, pan); else if (e.e === 'blink' || e.e === 'anchor') K.audio.play(e.e, v, pan);
       }
-      if (e.e === 'over') game.finish(e.winner === 0);
+      if (e.e === 'over') game.finish(e.winner);
     }
     s.events.length = 0;
   }
@@ -68,7 +75,7 @@
   }
 
   // ---- menus ----
-  const tell = () => { $('racen').textContent = K.FACTIONS[opt.race].note; $('leveln').textContent = LEVELS[opt.level].note; $('mapn').textContent = K.MAPS[opt.map].note; };
+  const tell = () => { const best = +store.get('best.' + opt.level, 0); $('moden').textContent = K.MODES[opt.mode].note + (opt.mode === 'survival' && best ? ` Best on ${LEVELS[opt.level].name}: ${best}.` : ''); $('racen').textContent = K.FACTIONS[opt.race].note; $('leveln').textContent = (K.MODES[opt.mode].levels || {})[opt.level] || LEVELS[opt.level].note; $('mapn').textContent = K.MAPS[opt.map].note; };
   const choices = (id, src, key) => {
     $(id).innerHTML = Object.entries(src).map(([k, v]) => `<label><input type="radio" name="${key}" value="${k}" ${opt[key] === k ? 'checked' : ''}><b>${v.name}</b></label>`).join('');
     $(id).addEventListener('change', (e) => { opt[key] = e.target.value; store.set(key, e.target.value); tell(); if (key === 'map') setTimeout(() => game.attract(), 60); });
@@ -80,7 +87,7 @@
     for (const b of m.bases) { for (const r of b.ore) put(r, b.rich ? '#ffcf4a' : '#36c4bd', 0.5); if (b.main) put(b, K.TEAMS[b.side].main, 2); }
     return c;
   };
-  choices('races', K.FACTIONS, 'race'); choices('foes', FOES, 'foe'); choices('levels', LEVELS, 'level'); choices('maps', K.MAPS, 'map'); tell();
+  choices('modes', K.MODES, 'mode'); choices('races', K.FACTIONS, 'race'); choices('foes', FOES, 'foe'); choices('levels', LEVELS, 'level'); choices('maps', K.MAPS, 'map'); tell();
   for (const i of $('maps').querySelectorAll('input')) i.after(preview(i.value));
   for (const id of ['play', 'again']) $(id).addEventListener('click', () => { K.audio.unlock(); game.start(); });
   for (const b of document.querySelectorAll('.tomenu')) b.addEventListener('click', () => game.attract());

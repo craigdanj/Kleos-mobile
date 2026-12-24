@@ -33,7 +33,8 @@
         ['Tap a squad, then tap the ground to advance or an enemy to attack', () => this.army().some((u) => u.kills)],
         [`Take a second base with a new ${nm('core')}`, () => sim.blds.filter((b) => b.owner === ME && b.def.role === 'core').length > 1],
       ];
-      this.R.center(c.x + 50, c.y - 20); this.hud();
+      if (sim.wave) this.tips = [['Waves march on your nearest building. Build up before the first one comes', () => sim.wave.n > 0], this.tips[2], this.tips[3]];
+      $('wavew').hidden = !sim.wave; this.R.center(c.x + 50, c.y - 20); this.hud();
     }
     icon(type, team = 0) { const k = type + team; let u = this.icons.get(k); if (!u) { u = K.icon(type, team, 48).toDataURL(); this.icons.set(k, u); } return u; }
     army() { return this.sim.units.filter((u) => u.owner === ME && !u.def.worker && !u.def.life); }
@@ -271,7 +272,8 @@
 
     // ---- panels ----
     hud() {
-      const s = this.sim, p = s.players[ME], m = Math.floor(s.time / 60), se = Math.floor(s.time % 60);
+      const s = this.sim, p = s.players[ME], m = Math.floor(s.time / 60), se = Math.floor(s.time % 60), w = s.wave;
+      if (w) { const q = Math.max(0, Math.ceil(w.next - s.time)); $('waven').textContent = w.n ? 'Wave ' + w.n : 'First wave'; $('wavet').textContent = `${w.n ? 'next ' : ''}${Math.floor(q / 60)}:${String(q % 60).padStart(2, '0')}`; $('wavew').classList.toggle('low', q <= 5); }
       $('ore').textContent = Math.floor(p.ore); $('gas').textContent = Math.floor(p.gas); $('sup').textContent = Math.ceil(p.supply) + '/' + p.cap; $('clock').textContent = m + ':' + String(se).padStart(2, '0');
       $('sup').parentNode.classList.toggle('low', p.supply >= p.cap - 1 && p.cap < K.MAX_SUPPLY);
       const acts = this.acts = this.makeActs(), b = this.building(), poor = (c) => c && (p.ore < c.ore || p.gas < c.gas);
@@ -298,9 +300,10 @@
     }
     message(text, kind = 'info', x, y) {
       const log = $('log'); let d = [...log.children].find((n) => n.dataset.k === text);
-      if (!d) { d = document.createElement('div'); d.dataset.k = text; d.textContent = text; log.append(d); } d.className = kind; clearTimeout(d.to); d.to = setTimeout(() => d.remove(), kind === 'alert' ? 5000 : Math.max(2400, text.length * 60));
+      if (!d) { d = document.createElement('div'); d.dataset.k = text; d.textContent = text; log.append(d); } d.className = kind; clearTimeout(d.to); d.to = setTimeout(() => d.remove(), kind === 'alert' || kind === 'wave' ? 5000 : Math.max(2400, text.length * 60));
       while (log.children.length > 2) log.firstChild.remove();
       if (kind === 'error') K.audio.play('error');
+      if (kind === 'wave') { K.audio.play('alert', 0.7); this.pings.push({ x, y, t: 0 }); }
       if (kind === 'alert') { K.audio.play('alert'); buzz([30, 40, 30]); this.alertAt = { x, y, t: this.sim.time }; this.pings.push({ x, y, t: 0 }); }
     }
     event(e) {

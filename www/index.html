@@ -10,7 +10,7 @@
 <canvas id="view"></canvas>
 
 <div id="game">
-  <div id="top"><div><u class="ore"></u><b id="ore">0</b></div><div><u class="gas"></u><b id="gas">0</b></div><div><u class="sup"></u><b id="sup">0</b></div><div><b id="clock">0:00</b></div></div>
+  <div id="top"><div><u class="ore"></u><b id="ore">0</b></div><div><u class="gas"></u><b id="gas">0</b></div><div><u class="sup"></u><b id="sup">0</b></div><div><b id="clock">0:00</b></div><div id="wavew" hidden><b id="waven"></b> <span id="wavet"></span></div></div>
   <button id="menub" aria-label="Pause"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
   <div id="mid"><div id="tip"><span id="tipt"></span><button id="tipx" aria-label="Hide tips">×</button></div><div id="why" hidden></div><div id="log" aria-live="polite"></div></div>
   <div id="map"><canvas id="mini" width="320" height="185"></canvas></div>
@@ -21,7 +21,7 @@
 </div>
 
 <section id="menu" class="sheet">
-  <div><h1>Kleos</h1><p>Build a base, raise an army and wipe out the enemy. A match takes about 10 minutes.</p><button id="play" class="big">Play</button></div>
+  <div><h1>Kleos</h1><div id="modes" class="pick"></div><p id="moden"></p><button id="play" class="big">Play</button></div>
   <div class="opts">
     <h3>Your race <span id="racen" class="note"></span></h3><div id="races" class="pick"></div>
     <h3>Enemy race</h3><div id="foes" class="pick"></div>
@@ -42,7 +42,7 @@
 <div id="turn"><p>Turn your phone sideways to play.</p></div>
 
 <script src="js/data.js"></script><script src="js/mycel.js"></script><script src="js/lumen.js"></script><script src="js/pace.js"></script>
-<script src="js/map.js"></script><script src="js/nav.js"></script><script src="js/sim.js"></script><script src="js/ai.js"></script>
+<script src="js/map.js"></script><script src="js/nav.js"></script><script src="js/sim.js"></script><script src="js/ai.js"></script><script src="js/waves.js"></script>
 <script src="js/art.js"></script>
 <script src="js/iso.js"></script><script src="js/iso-vanguard.js"></script><script src="js/iso-mycel.js"></script><script src="js/iso-lumen.js"></script><script src="js/iso-props.js"></script><script src="js/ground.js"></script><script src="js/render.js"></script>
 <script src="js/audio.js"></script><script src="js/ui.js"></script><script src="js/main.js"></script>
