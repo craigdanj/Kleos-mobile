@@ -47,7 +47,7 @@
       ui.event(e);
       if (seen) {
         const d = Math.hypot(e.x - c.x, e.y - c.y), v = Math.max(0, 1 - d / (span * 0.9)) * 0.7, pan = K.ISO.x(e.x - c.x, e.y - c.y) / span;
-        if (e.e === 'shot') K.audio.play(e.fx, v, pan); else if (e.e === 'hit' && e.fx === 'siege') K.audio.play('boom', v, pan);
+        if (e.e === 'shot') K.audio.play(e.fx, v, pan); else if (e.e === 'hit' && (e.fx === 'siege' || e.fx === 'nova')) K.audio.play('boom', v, pan);
         else if (e.e === 'die') K.audio.play(e.bld && !e.living ? 'collapse' : e.bio || e.living ? 'squish' : 'boom', v, pan); else if (e.e === 'blink' || e.e === 'anchor') K.audio.play(e.e, v, pan);
       }
       if (e.e === 'over') game.finish(e.winner === 0);

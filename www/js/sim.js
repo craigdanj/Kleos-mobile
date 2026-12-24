@@ -100,14 +100,14 @@
       this.ents.delete(e.id); e.dead = true; e.hp = 0;
       const p = this.players[e.owner];
       if (e.kind === 'unit') {
-        this.units.splice(this.units.indexOf(e), 1); p.stats.lost++;
+        this.units.splice(this.units.indexOf(e), 1); if (!e.def.life) p.stats.lost++;
       } else {
         this.blds.splice(this.blds.indexOf(e), 1); this.nav.block(e, -1);
         if (e.def.bloom || e.def.power) this.updGround();
         if (e.vent) { const v = this.get(e.vent); if (v) v.ext = 0; }
         for (const u of this.units) if (u.inside === e.id) { u.inside = false; const q = this.nav.nearestFree(u.x, u.y); u.x = q.x; u.y = q.y; }
       }
-      if (by !== undefined && by !== e.owner && by >= 0) {
+      if (by !== undefined && by !== e.owner && by >= 0 && !e.def.life) {
         this.players[by].stats[e.kind === 'unit' ? 'killed' : 'razed']++;
       }
       this.ev('die', { type: e.type, bld: e.kind === 'bld', x: e.x, y: e.y, r: e.r, w: e.w, h: e.h, owner: e.owner, air: !!e.def.air, bio: e.def.tags.includes('bio'), living: !!K.FACTIONS[e.def.faction].living });
@@ -333,7 +333,7 @@
 
     // ---- moving ----
     frenzy(u) { return u.def.frenzy && this.players[u.owner].up.frenzy; }
-    speed(u) { return u.def.speed * (u.stim > 0 ? 1.5 : 1) * (this.frenzy(u) ? 1.1 : 1) * (u.onBloom && !u.def.air && !u.def.worker ? 1.2 : 1); }
+    speed(u) { return u.def.speed * (u.stim > 0 ? 1.5 : 1) * (this.frenzy(u) ? 1.1 : 1) * (u.onBloom && !u.def.air && !u.def.worker ? 1.2 : 1) * (u.slowT > 0 ? 0.5 : 1); }
     turn(u, a, rate = 12) {
       let d = a - u.dir; d = Math.atan2(Math.sin(d), Math.cos(d));
       u.dir += Math.max(-rate * DT, Math.min(rate * DT, d));
@@ -410,7 +410,14 @@
       this.ev('shot', { fx: w.fx, x: from.x, y: from.y, tx: t.x, ty: t.y, a, airF: !!e.def.air, airT: !!t.def.air, owner: e.owner, tr: t.r });
       if (w.suicide) { this.blast(e.x, e.y, w, e.owner, e.id); this.kill(e); return; }
       if (w.proj) this.shots.push({ x: from.x, y: from.y, px: from.x, py: from.y, tx: t.x, ty: t.y, target: t.id, v: w.proj, dmg, w, src: e.id, owner: e.owner, base: w.dmg });
-      else { this.hurt(t, dmg, e.owner, e.id); if (w.chain) this.chain(t, dmg, w, e.owner, e.id); }
+      else if (w.splash) this.blast(t.x, t.y, w, e.owner, e.id);
+      else { this.strike(t, dmg, w, e.owner, e.id); if (w.chain) this.chain(t, dmg, w, e.owner, e.id); }
+    }
+    // A hit from weapon w: the damage and whatever else it does.
+    strike(t, dmg, w, owner, src) {
+      this.hurt(t, dmg, owner, src);
+      if (w.slow && t.kind === 'unit') t.slowT = Math.max(t.slowT || 0, w.slow);
+      const s = w.leech && this.get(src); if (s) s.sh = Math.min(s.shMax, s.sh + dmg * w.leech);
     }
     // Jump on to more enemies near the first, a little weaker each time.
     chain(t, dmg, w, owner, src) {
@@ -431,7 +438,7 @@
         if (e.owner === owner || e.def.air || e.inside) continue;
         const g = e.kind === 'unit' ? hyp(e.x - x, e.y - y) - e.r : rectDist(e, x, y);
         if (g > w.splash) continue;
-        this.hurt(e, (w.dmg + (e.def.tags.includes(w.vs) ? w.bonus : 0)) * mult * (g < w.splash * 0.4 ? 1 : 0.5), owner, src);
+        this.strike(e, (w.dmg + (e.def.tags.includes(w.vs) ? w.bonus : 0)) * mult * (g < w.splash * 0.4 ? 1 : 0.5), w, owner, src);
       }
     }
     hurt(t, dmg, owner, src) {
@@ -489,7 +496,7 @@
         u.scan = 0.3;
         let best = null, bs = 1e9;
         for (const t of this.units) {
-          if (t.owner !== u.owner || t === u || t[now] >= t[full] || (!h.shield && !t.def.tags.includes('bio'))) continue;
+          if (t.owner !== u.owner || t === u || t[now] >= t[full] || (!h.shield && !t.def.tags.includes(h.tag || 'bio'))) continue;
           const d = this.gap(u, t); if (d > (chase ? 8 : h.range) * T) continue;
           const s = d + t[now] / t[full] * 90; if (s < bs) { bs = s; best = t; }
         }
@@ -617,6 +624,8 @@
       u.px = u.x; u.py = u.y; u.moving = false;
       u.cd -= DT; u.scan -= DT; if (u.stim > 0) u.stim -= DT;
       if (u.blinkT > 0) u.blinkT -= DT;
+      if (u.slowT > 0) u.slowT -= DT;
+      if (u.life !== undefined && (u.life -= DT) <= 0) { this.kill(u); return; }
       const bloom = this.players[u.owner].bloom; if (bloom) u.onBloom = !!bloom[this.cell(u.x, u.y)];
       this.mend(u);
       if (u.trans > 0) { u.trans -= DT; if (u.trans <= 0) { u.sieged = u.transTo; u.target = 0; } return; }
@@ -662,16 +671,27 @@
       if (f.shield && e.sh < e.shMax && calm > f.shield.wait) e.sh = Math.min(e.shMax, e.sh + e.shMax * (unit ? f.shield.unit : f.shield.bld) * DT);
       if (f.regen && e.hp < e.max && calm > f.regen.wait) e.hp = Math.min(e.max, e.hp + e.max * (unit ? f.regen.unit * (e.onBloom ? 2 : 1) : f.regen.bld) * DT);
     }
+    // A support building looks after everything of its side around it. Several of them don't add up.
+    aura(b) {
+      const a = b.def.aura, k = this.tick;
+      if (k % 6 !== b.id % 6) return;
+      for (const l of [this.units, this.blds]) for (const e of l) {
+        if (e.owner !== b.owner || e.inside || (e.kind === 'bld' && !e.done) || e.auraT > k || (a.sh ? e.sh >= e.shMax : e.hp >= e.max || !e.def.tags.includes(a.tag)) || hyp(e.x - b.x, e.y - b.y) > a.range * T) continue;
+        e.auraT = k + 6; e.auraAt = this.time;
+        if (a.sh) e.sh = Math.min(e.shMax, e.sh + a.sh * 6 * DT); else e.hp = Math.min(e.max, e.hp + a.hp * 6 * DT);
+      }
+    }
     updBld(b) {
       const p = this.players[b.owner];
       if (!b.done) { if (p.f.build !== 'hand') this.raise(b); return; }
       this.mend(b);
       if (b.def.bloom && b.spread < b.def.bloom) b.spread = Math.min(b.def.bloom, b.spread + DT * 0.35);
       if (!b.powered) { b.target = 0; return; }
+      if (b.def.aura) this.aura(b);
       if (b.def.w1) {
         b.cd -= DT; b.scan = (b.scan || 0) - DT;
         let t = this.get(b.target);
-        if (t && (this.gap(b, t) > b.def.w1.range * T || !this.canSee(b.owner, t))) t = null;
+        if (t && (this.gap(b, t) > b.def.w1.range * T || this.gap(b, t) < (b.def.w1.min || 0) * T || !this.canSee(b.owner, t))) t = null;
         if (!t && b.scan <= 0) { b.scan = 0.25; t = this.acquire(b, b.def.w1.range * T); }
         b.target = t ? t.id : 0;
         if (t) { b.aim = Math.atan2(t.y - b.y, t.x - b.x); if (b.cd <= 0) this.fire(b, t, b.def.w1); }
@@ -682,7 +702,7 @@
         if (p.supply + s > p.cap) { if (!b.capMsg) { b.capMsg = true; this.say(b.owner, p.cap >= K.MAX_SUPPLY ? 'Army is at maximum size' : `Build more ${K.BUILDINGS[p.f.b.depot].name}s`, b.x, b.y); } return; }
         q.on = true; b.capMsg = false; p.supply += s;
       }
-      q.t += DT;
+      q.t += DT * (q.k === 'unit' && p.f.living && this.blds.some((x) => x.owner === b.owner && x.done && x.def.haste) ? K.BUILDINGS[p.f.b.support].haste : 1);
       if (q.t < q.time) return;
       b.queue.shift();
       if (q.k === 'unit') for (let i = 0; i < (K.UNITS[q.type].count || 1); i++) this.spawn(b, q.type);
@@ -698,7 +718,8 @@
         s.gone = true;
         this.ev('hit', { fx: s.w.fx, x: s.tx, y: s.ty, air: !!(t && t.def.air) });
         if (s.w.splash) this.blast(s.tx, s.ty, s.w, s.owner, s.src);
-        else if (t) { this.hurt(t, s.dmg, s.owner, s.src); if (s.w.chain) this.chain(t, s.dmg, s.w, s.owner, s.src); }
+        else if (t) { this.strike(t, s.dmg, s.w, s.owner, s.src); if (s.w.chain) this.chain(t, s.dmg, s.w, s.owner, s.src); }
+        if (s.w.hatch) { const p = this.nav.nearestFree(s.x, s.y), u = this.addUnit(s.owner, s.w.hatch, p.x, p.y); u.life = u.def.life; }
       }
       if (this.shots.length) this.shots = this.shots.filter((s) => !s.gone);
     }
