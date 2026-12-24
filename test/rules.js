@@ -111,6 +111,36 @@ const tests = {
     // When the gas runs out, the helper takes over again.
     h.tell(w, x.id); go(1); v.amount = 0; go(12); assert(!w.told); assert.equal(s.get(w.orders[0].id).type, 'ore');
   },
+  'every race has a full set of buildings, and every unit can be trained'() {
+    for (const f of Object.values(K.FACTIONS)) {
+      for (const r of K.ROLES) assert(f.b[r], f.id + ' has no ' + r);
+      const own = Object.values(K.BUILDINGS).filter((d) => d.faction === f.id), made = own.flatMap((d) => d.trains || []);
+      for (const d of Object.values(K.UNITS)) if (d.faction === f.id) { if (!d.life) assert(made.includes(d.id), d.id); if (d.req) assert.equal(K.BUILDINGS[d.req].faction, f.id); }
+      for (const [r, m] of Object.entries(f.mix)) assert.deepEqual(Object.keys(m).sort(), K.BUILDINGS[f.b[r]].trains.slice().sort());
+    }
+  },
+  'webs slow, Reavers drink shields and flames spread'() {
+    const s = make('ember', 'mycel', 'lumen'), x = 1000, y = 1000; const t = s.addUnit(1, 'monolith', x, y), v = s.speed(t); s.strike(t, 1, K.UNITS.webber.w, 0, 0); assert.equal(s.speed(t), v / 2); run(s, 3); assert.equal(s.speed(t), v);
+    const r = s.addUnit(1, 'reaver', x, y + 60), n = s.addUnit(0, 'mauler', x + 20, y + 60); r.sh = 0; s.strike(n, 20, r.def.w, 1, r.id); assert.equal(r.sh, 10);
+    const q = make(), f = q.addUnit(0, 'scorcher', x, y), l = [0, 1, 2].map((i) => q.addUnit(1, 'trooper', x + 50, y - 20 + i * 20)); q.fire(f, l[1], f.def.w); for (const u of l) assert(u.hp < u.max);
+  },
+  'a Brooder hatches biters that soon die and count for nothing'() {
+    const s = make('ember', 'mycel'), b = s.addUnit(0, 'brooder', 1000, 1000); s.addUnit(1, 'bastion', 1180, 1000).hp = 1e6; const lost = s.players[0].stats.lost; let seen = 0;
+    for (let i = 0; i < 300; i++) { s.step(); seen = Math.max(seen, s.units.filter((u) => u.type === 'mite').length); } assert(seen >= 1, 'none hatched');
+    s.kill(b); s.shots = []; run(s, 10); assert(!s.units.some((u) => u.type === 'mite')); assert.equal(s.players[0].stats.lost, lost + 1);
+  },
+  'support buildings mend, shield and speed up'() {
+    const mend = (n) => { const s = make(), c = s.blds[0], u = s.addUnit(0, 'bastion', c.x + 200, c.y + 60), m = s.addUnit(0, 'trooper', c.x + 230, c.y + 60); for (let i = 0; i < n; i++) s.addBld(0, 'station', c.tx + 6, c.ty + i * 3, true); u.hp = 50; m.hp = 20; run(s, 5); assert.equal(m.hp, 20); return u.hp - 50; };
+    assert.equal(mend(0), 0); const one = mend(1); assert(Math.abs(one - 25) < 3, one); assert(Math.abs(mend(2) - one) < 3, 'two bays add up');
+    const s = make('ember', 'lumen'), c = s.blds[0], u = s.addUnit(0, 'lancer', c.x + 200, c.y + 60); s.addBld(0, 'aegis', c.tx + 6, c.ty, true); u.sh = 0; u.lastHit = s.time + 99; run(s, 3); assert(u.sh > 15, 'shield ' + u.sh);
+    const time = (fast) => { const q = make('ember', 'mycel'), h = q.blds[0]; if (fast) q.addBld(0, 'nursery', h.tx + 6, h.ty, true); q.players[0].ore = 99; q.cmd(0, { c: 'train', ids: [h.id], type: 'tender' }); let t = 0; while (h.queue.length) { q.step(); t++; } return t; };
+    assert(Math.abs(time(false) / time(true) - 1.25) < 0.03);
+  },
+  'a Tug repairs vehicles but not soldiers'() { const s = make(), t = s.addUnit(0, 'tug', 1000, 1000), v = s.addUnit(0, 'bastion', 1040, 1000), m = s.addUnit(0, 'trooper', 1000, 1040); v.hp = 100; m.hp = 20; run(s, 3); assert(v.hp > 118); assert.equal(m.hp, 20); assert(t.healT); },
+  'a Howitzer reaches far but not close, and never aircraft'() {
+    const s = make(), c = s.blds[0], h = s.addBld(0, 'howitzer', c.tx + 7, c.ty, true); s.addUnit(0, 'kestrel', h.x + 250, h.y); run(s, 0.3);
+    const far = s.addUnit(1, 'medic', h.x + 300, h.y); assert.equal(s.acquire(h, h.def.w1.range * T), far); s.kill(far); s.addUnit(1, 'medic', h.x + 60, h.y); s.addUnit(1, 'kestrel', h.x + 200, h.y); assert.equal(s.acquire(h, h.def.w1.range * T), null);
+  },
   'losing every building ends the match'() { const s = make(); s.kill(s.blds.find((b) => b.owner === 1), 0); run(s, 0.1); assert.equal(s.winner, 0); },
 };
 let bad = 0;
