@@ -7,7 +7,7 @@
     worker: 'mote', build: 'warp', repair: true, power: true,
     shield: { wait: 8, unit: 0.07, bld: 0.05 }, // seconds without damage, then share of the full shield per second
     upNames: { weapons: 'Focus', plating: 'Lattice' },
-    mix: { barracks: { sentinel: 3, lancer: 4.5, halo: 1 }, factory: { arcwalker: 2, monolith: 1.5 }, starport: { wisp: 3, solarch: 1 } },
+    mix: { barracks: { sentinel: 3, lancer: 4.5, halo: 1, reaver: 1.2 }, factory: { arcwalker: 2, monolith: 1.5 }, starport: { wisp: 3, solarch: 1, helion: 0.7 } },
   }, {
     mote: {
       name: 'Mote', hp: 24, sh: 24, armor: 0, r: 8, speed: 92, sight: 7, ore: 50, gas: 0, supply: 1, time: 12, key: 'R',
@@ -49,6 +49,16 @@
       tags: ['armored', 'mech'], air: true, req: 'archive', w: { dmg: 10.5, cd: 0.42, range: 6, ground: true, air: true, fx: 'ray' },
       desc: 'Flagship with a constant burning ray.',
     },
+    reaver: {
+      name: 'Reaver', hp: 70, sh: 60, armor: 0, r: 11, speed: 142, sight: 9, ore: 100, gas: 25, supply: 2, time: 20, key: 'R',
+      tags: ['light', 'mech'], w: { dmg: 11, bonus: 8, vs: 'light', cd: 0.75, range: 0.6, ground: true, fx: 'blade', leech: 0.5 },
+      desc: 'Fast raider. Half the damage it deals refills its shield. Ground only.',
+    },
+    helion: {
+      name: 'Helion', hp: 130, sh: 110, armor: 1, r: 17, speed: 84, sight: 9, ore: 175, gas: 125, supply: 3, time: 36, key: 'E', req: 'aegis',
+      tags: ['armored', 'mech'], air: true, w: { dmg: 40, bonus: 12, vs: 'armored', cd: 2.4, range: 4.2, ground: true, fx: 'nova', proj: 420, splash: 48 },
+      desc: 'Bomber. Splash damage to everything below, helpless against aircraft.',
+    },
   }, {
     sanctum: {
       role: 'core', name: 'Sanctum', w: 4, h: 3, hp: 800, sh: 750, armor: 1, sight: 10, ore: 400, gas: 0, time: 70, supply: 12, key: 'C', power: 9,
@@ -64,7 +74,7 @@
     },
     hall: {
       role: 'barracks', name: 'Hall', w: 3, h: 3, hp: 520, sh: 500, armor: 1, sight: 8, ore: 150, gas: 0, time: 38, key: 'B',
-      trains: ['sentinel', 'lancer', 'halo'], desc: 'Makes Sentinels, Lancers and Halos.',
+      trains: ['sentinel', 'lancer', 'halo', 'reaver'], desc: 'Makes Sentinels, Lancers, Halos and Reavers.',
     },
     prism: {
       role: 'turret', name: 'Prism', w: 1, h: 1, hp: 140, sh: 140, armor: 1, sight: 9, ore: 100, gas: 0, time: 18, key: 'T', req: 'hall',
@@ -80,7 +90,15 @@
     },
     zenith: {
       role: 'starport', name: 'Zenith', w: 3, h: 3, hp: 560, sh: 540, armor: 1, sight: 8, ore: 150, gas: 100, time: 42, key: 'S', req: 'crucible',
-      trains: ['wisp', 'solarch'], desc: 'Makes flyers.',
+      trains: ['wisp', 'solarch', 'helion'], desc: 'Makes flyers.',
+    },
+    aegis: {
+      role: 'support', name: 'Aegis Spire', w: 2, h: 2, hp: 320, sh: 320, armor: 1, sight: 8, ore: 125, gas: 75, time: 28, key: 'G', req: 'crucible',
+      aura: { range: 7, sh: 7 }, desc: 'Refills shields around it, even during a fight. Unlocks Helions.',
+    },
+    obelisk: {
+      role: 'bulwark', name: 'Obelisk', w: 2, h: 2, hp: 260, sh: 260, armor: 1, sight: 9, ore: 150, gas: 75, time: 28, key: 'O', req: 'crucible',
+      w1: { dmg: 22, cd: 1.5, range: 7.5, ground: true, air: true, fx: 'arc', chain: 3 }, desc: 'Lightning that jumps between up to four enemies. Goes dark without power.',
     },
   });
 })(globalThis.K);
